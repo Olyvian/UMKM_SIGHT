@@ -317,6 +317,30 @@ class ProductRepository {
     }
   }
 
+  /// Mengambil riwayat mutasi stok untuk satu produk tertentu.
+  Future<List<StockMovementItem>> fetchProductMovements(
+    String productId, {
+    int limit = 20,
+  }) async {
+    try {
+      final rows = await _client
+          .from('stock_movements')
+          .select(
+            'id, movement_type, quantity, stock_before, stock_after, note, '
+            'created_at, products(name, unit), transactions(invoice_no)',
+          )
+          .eq('product_id', productId)
+          .order('created_at', ascending: false)
+          .limit(limit);
+
+      return rows.map(StockMovementItem.fromJson).toList();
+    } on PostgrestException catch (error) {
+      throw _failure(error, 'Gagal memuat riwayat mutasi produk.');
+    } on FormatException catch (error) {
+      throw ProductFailure('Data mutasi produk tidak sesuai: ${error.message}');
+    }
+  }
+
   ProductFailure _saleFailure(PostgrestException error) {
     final message = error.message;
 

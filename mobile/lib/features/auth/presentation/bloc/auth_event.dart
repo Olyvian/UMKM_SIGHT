@@ -42,3 +42,13 @@ final class AuthRegisterRequested extends AuthEvent {
 final class AuthLogoutRequested extends AuthEvent {
   const AuthLogoutRequested();
 }
+
+/// Dikirim setelah profil/toko berhasil diubah agar AuthBloc
+/// menyimpan data terbaru ke state (dan session cache).
+final class AuthProfileUpdated extends AuthEvent {
+  const AuthProfileUpdated({required this.user});
+  final UserModel user;
+
+  @override
+  List<Object?> get props => [user];
+}

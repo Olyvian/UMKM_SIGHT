@@ -129,7 +129,10 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
 
     try {
       final forecastRepo = context.read<ForecastRepository>();
-      final forecast = await forecastRepo.fetchLatestForecast(product.id);
+      final forecast = await forecastRepo.fetchLatestForecast(
+        product.id,
+        horizonDays: _horizon,
+      );
       final actual =
           await forecastRepo.fetchRecentDailySales(product.id, days: 7);
 
@@ -354,7 +357,10 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
             subtitle: 'Tren aktual & peramalan ARIMA ke depan',
             trailing: _HorizonSwitch(
               value: _horizon,
-              onChanged: (h) => setState(() => _horizon = h),
+              onChanged: (h) async {
+                setState(() => _horizon = h);
+                await _loadForecastForProduct(_products[_productIdx]);
+              },
             ),
           ),
           const SizedBox(height: 14),
