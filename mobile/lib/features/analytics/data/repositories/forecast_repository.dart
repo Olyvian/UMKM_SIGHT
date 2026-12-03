@@ -33,17 +33,36 @@ class ForecastRepository {
   /// Prediksi terbaru untuk satu produk, lengkap dengan detail harian
   /// dan metadata model.
   ///
+  /// Bila [horizonDays] diberikan, diprioritaskan mencari forecast terbaru
+  /// dengan horizon tersebut (atau lebih panjang), lalu fallback ke forecast
+  /// terbaru produk bila horizon khusus belum tersedia.
+  ///
   /// Mengembalikan `null` bila belum ada prediksi untuk produk ini.
-  Future<Forecast?> fetchLatestForecast(String productId) async {
+  Future<Forecast?> fetchLatestForecast(
+    String productId, {
+    int? horizonDays,
+  }) async {
+    const columns =
+        'id, product_id, horizon_days, days_until_stockout, '
+        'avg_daily_demand, generated_at, '
+        'ml_models ( id, name, version, algorithm, mape, rmse, mae, trained_at ), '
+        'forecast_details ( forecast_date, predicted_qty, lower_bound, upper_bound )';
     try {
-      final row = await _client
+      Map<String, dynamic>? row;
+      if (horizonDays != null) {
+        row = await _client
+            .from('forecasts')
+            .select(columns)
+            .eq('product_id', productId)
+            .eq('horizon_days', horizonDays)
+            .order('generated_at', ascending: false)
+            .limit(1)
+            .maybeSingle();
+      }
+
+      row ??= await _client
           .from('forecasts')
-          .select(
-            'id, product_id, horizon_days, days_until_stockout, '
-            'avg_daily_demand, generated_at, '
-            'ml_models ( id, name, version, algorithm, mape, rmse, mae, trained_at ), '
-            'forecast_details ( forecast_date, predicted_qty, lower_bound, upper_bound )',
-          )
+          .select(columns)
           .eq('product_id', productId)
           .order('generated_at', ascending: false)
           .limit(1)

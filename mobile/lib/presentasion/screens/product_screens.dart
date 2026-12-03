@@ -216,6 +216,44 @@ class _ProductScreensState extends State<ProductScreens> {
     );
   }
 
+  Future<void> _openAuditSheet(List<ProductOverview> activeProducts) async {
+    if (_isWorking) return;
+    if (activeProducts.isEmpty) {
+      _showMessage('Belum ada produk aktif untuk diaudit.');
+      return;
+    }
+
+    final result = await showModalBottomSheet<
+        ({ProductOverview? product, _ProductAction? action, String? filter})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => _AuditSheet(products: activeProducts),
+    );
+    if (result == null || !mounted) return;
+
+    if (result.filter != null) {
+      setState(() => _filter = result.filter!);
+      return;
+    }
+
+    final product = result.product;
+    final action = result.action;
+    if (product == null || action == null) return;
+
+    switch (action) {
+      case _ProductAction.adjustStock:
+        await _adjustStock(product);
+      case _ProductAction.stockIn:
+        await _recordStockIn(product);
+      case _ProductAction.archive:
+        await _archiveProduct(product);
+    }
+  }
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -294,7 +332,10 @@ class _ProductScreensState extends State<ProductScreens> {
                         onSelect: (filter) => setState(() => _filter = filter),
                       ),
                       const SizedBox(height: 12),
-                      _SummaryCard(count: needAction, onAudit: () {}),
+                      _SummaryCard(
+                        count: needAction,
+                        onAudit: () => _openAuditSheet(activeProducts),
+                      ),
                       const SizedBox(height: 12),
                       if (list.isEmpty && archivedList.isEmpty)
                         _EmptyState(
@@ -1081,6 +1122,404 @@ class _SyncFooter extends StatelessWidget {
           style: TextStyle(fontSize: 15, color: AppColors.textMuted),
         ),
       ],
+    );
+  }
+}
+
+// ---------- Sheet Audit Gudang ----------
+class _AuditSheet extends StatefulWidget {
+  const _AuditSheet({required this.products});
+
+  final List<ProductOverview> products;
+
+  @override
+  State<_AuditSheet> createState() => _AuditSheetState();
+}
+
+class _AuditSheetState extends State<_AuditSheet> {
+  bool _onlyNeedAction = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final border = AppColors.borderOf(context);
+
+    final outCount = widget.products
+        .where((p) => p.status == ProductStockStatus.outOfStock)
+        .length;
+    final restockCount = widget.products
+        .where((p) => p.status == ProductStockStatus.restock)
+        .length;
+    final monitorCount = widget.products
+        .where((p) => p.status == ProductStockStatus.monitor)
+        .length;
+
+    final sorted = [...widget.products]
+      ..sort((a, b) => a.status.index.compareTo(b.status.index));
+
+    final needActionList = sorted
+        .where((p) => p.status != ProductStockStatus.safe)
+        .toList();
+    final visibleList = _onlyNeedAction ? needActionList : sorted;
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.8,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.hint,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Audit Stok Gudang',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Koreksi stok fisik atau catat restock dengan cepat',
+                          style: TextStyle(fontSize: 12, color: textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: textMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _AuditStatChip(
+                      label: 'Habis',
+                      count: outCount,
+                      bg: AppColors.dangerBgOf(context),
+                      fg: AppColors.dangerOf(context),
+                      onTap: () => Navigator.pop(
+                        context,
+                        (product: null, action: null, filter: 'Stok habis'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _AuditStatChip(
+                      label: 'Restock',
+                      count: restockCount,
+                      bg: AppColors.warningBgOf(context),
+                      fg: AppColors.warningOf(context),
+                      onTap: () => Navigator.pop(
+                        context,
+                        (product: null, action: null, filter: 'Perlu restock'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _AuditStatChip(
+                      label: 'Pantau',
+                      count: monitorCount,
+                      bg: secondaryBg,
+                      fg: textPrimary,
+                      onTap: () => Navigator.pop(
+                        context,
+                        (product: null, action: null, filter: 'Perlu restock'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  _AuditModeChip(
+                    label: 'Perlu tindakan (${needActionList.length})',
+                    active: _onlyNeedAction,
+                    onTap: () => setState(() => _onlyNeedAction = true),
+                  ),
+                  const SizedBox(width: 8),
+                  _AuditModeChip(
+                    label: 'Semua produk (${sorted.length})',
+                    active: !_onlyNeedAction,
+                    onTap: () => setState(() => _onlyNeedAction = false),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (visibleList.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: secondaryBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.verified_outlined,
+                        color: AppColors.successOf(context),
+                        size: 32,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Semua stok dalam kondisi aman',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pilih "Semua produk" di atas bila ingin tetap melakukan koreksi stok.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: textMuted),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: visibleList.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final p = visibleList[index];
+                      final st = _statusStyle(context, p.status);
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _StatusBadge(style: st),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'SKU: ${p.stockCode}  •  Stok: ${p.currentStock} ${p.unit}'
+                              '${p.reorderThreshold > 0 ? '  •  Min: ${p.reorderThreshold}' : ''}',
+                              style: TextStyle(fontSize: 12, color: textMuted),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => Navigator.pop(
+                                      context,
+                                      (
+                                        product: p,
+                                        action: _ProductAction.adjustStock,
+                                        filter: null,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.tune_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Koreksi Stok'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: textPrimary,
+                                      side: BorderSide(color: border),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8),
+                                      textStyle: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () => Navigator.pop(
+                                      context,
+                                      (
+                                        product: p,
+                                        action: _ProductAction.stockIn,
+                                        filter: null,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.add_box_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Stok Masuk'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8),
+                                      textStyle: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AuditStatChip extends StatelessWidget {
+  const _AuditStatChip({
+    required this.label,
+    required this.count,
+    required this.bg,
+    required this.fg,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AuditModeChip extends StatelessWidget {
+  const _AuditModeChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = active
+        ? AppColors.primaryTintOf(context)
+        : AppColors.surfaceSecondaryOf(context);
+    final fg = active
+        ? AppColors.primaryOf(context)
+        : AppColors.textSecondaryOf(context);
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: fg,
+          ),
+        ),
+      ),
     );
   }
 }

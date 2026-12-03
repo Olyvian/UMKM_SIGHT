@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
+import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../widgets/app_shell.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../features/auth/presentation/bloc/auth_bloc.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
 const _kRed = Color(0xFFB91C1C);
@@ -39,13 +41,28 @@ class _ProfileScreensState extends State<ProfileScreens> {
   bool _lowStockAlert = true;
   bool _outOfStockAlert = true;
   bool _weeklyReport = false;
-  int _thresholdDays = 3; // kirim peringatan saat estimasi habis <= N hari
+  int _thresholdDays = 3;
 
-  String _passwordInfo = 'Terakhir diperbarui 30 hari lalu';
+  String _passwordInfo = 'Ubah kata sandi akun Anda';
+
+  // Mini statistik dari DB
+  int _activeItems = 0;
+  int _monthlyTransactions = 0;
+  String _joinedDate = '-';
+  bool _statsLoading = true;
+
+  bool _isSaving = false;
+  SharedPreferences? _prefs;
 
   @override
   void initState() {
     super.initState();
+    _loadFromAuth();
+    _loadStats();
+    _loadPasswordInfo();
+  }
+
+  void _loadFromAuth() {
     final user = context.read<AuthBloc>().state.user;
     if (user == null) return;
     _name = user.name;
@@ -56,13 +73,102 @@ class _ProfileScreensState extends State<ProfileScreens> {
       _storeName = store.storeName;
       final address = store.address;
       if (address != null && address.trim().isNotEmpty) _address = address;
+      final category = store.category;
+      if (category != null && category.trim().isNotEmpty) _category = category;
+      final createdAt = store.createdAt;
+      if (createdAt != null) _joinedDate = _fmtJoined(createdAt);
+      _lowStockAlert = store.notifyLowStock;
+      _outOfStockAlert = store.notifyOutOfStock;
+      _weeklyReport = store.notifyWeeklyReport;
+      _thresholdDays = store.alertThresholdDays;
     }
   }
 
-  void _toast(String msg) {
+  Future<void> _loadStats() async {
+    try {
+      final repo = context.read<AuthRepository>();
+      final stats = await repo.fetchProfileStats();
+      if (!mounted) return;
+      setState(() {
+        _activeItems = stats.activeItems;
+        _monthlyTransactions = stats.monthlyTransactions;
+        _statsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _statsLoading = false);
+    }
+  }
+
+  Future<void> _loadPasswordInfo() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      final saved = _prefs!.getString('password_updated_info');
+      if (!mounted || saved == null || saved.isEmpty) return;
+      setState(() => _passwordInfo = saved);
+    } catch (_) {}
+  }
+
+  Future<void> _updateNotificationPrefs({
+    bool? lowStock,
+    bool? outOfStock,
+    bool? weeklyReport,
+    int? thresholdDays,
+  }) async {
+    final prevLow = _lowStockAlert;
+    final prevOut = _outOfStockAlert;
+    final prevWeekly = _weeklyReport;
+    final prevDays = _thresholdDays;
+
+    final nextLow = lowStock ?? prevLow;
+    final nextOut = outOfStock ?? prevOut;
+    final nextWeekly = weeklyReport ?? prevWeekly;
+    final nextDays = thresholdDays ?? prevDays;
+
+    setState(() {
+      _lowStockAlert = nextLow;
+      _outOfStockAlert = nextOut;
+      _weeklyReport = nextWeekly;
+      _thresholdDays = nextDays;
+    });
+
+    try {
+      final repo = context.read<AuthRepository>();
+      final updatedUser = await repo.updateNotificationPreferences(
+        notifyLowStock: nextLow,
+        notifyOutOfStock: nextOut,
+        notifyWeeklyReport: nextWeekly,
+        alertThresholdDays: nextDays,
+      );
+      if (!mounted) return;
+      context.read<AuthBloc>().add(AuthProfileUpdated(user: updatedUser));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lowStockAlert = prevLow;
+        _outOfStockAlert = prevOut;
+        _weeklyReport = prevWeekly;
+        _thresholdDays = prevDays;
+      });
+      _toast('$e', isError: true);
+    }
+  }
+
+  String _fmtJoined(DateTime d) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    return '${months[d.month - 1]} ${d.year}';
+  }
+
+  void _toast(String msg, {bool isError = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? _kRed : null,
+      ));
   }
 
   Future<void> _editProfile() async {
@@ -83,11 +189,28 @@ class _ProfileScreensState extends State<ProfileScreens> {
       },
     );
     if (v == null || !mounted) return;
-    setState(() {
-      _name = v[0];
-      _email = v[1];
-    });
-    _toast('Profil diperbarui');
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      final res = await repo.updateProfile(name: v[0], email: v[1]);
+      if (!mounted) return;
+      context.read<AuthBloc>().add(AuthProfileUpdated(user: res.user));
+      setState(() {
+        _name = res.user.name;
+        _email = res.user.email;
+      });
+      _toast(
+        res.emailConfirmationSent
+            ? 'Profil diperbarui. Cek email baru untuk konfirmasi perubahan email.'
+            : 'Profil berhasil diperbarui',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   Future<void> _editStore() async {
@@ -96,19 +219,43 @@ class _ProfileScreensState extends State<ProfileScreens> {
       title: 'Ubah Informasi Toko',
       fields: [
         _Field('Nama toko', initial: _storeName),
-        _Field('Kategori usaha', initial: _category),
-        _Field('Alamat operasional', initial: _address, maxLines: 3),
+        _Field(
+          'Kategori usaha',
+          initial: _category == 'Belum diisi' ? '' : _category,
+        ),
+        _Field(
+          'Alamat operasional',
+          initial: _address == 'Belum diisi' ? '' : _address,
+          maxLines: 3,
+        ),
       ],
       validate: (v) =>
           v.any((e) => e.isEmpty) ? 'Semua kolom wajib diisi' : null,
     );
     if (v == null || !mounted) return;
-    setState(() {
-      _storeName = v[0];
-      _category = v[1];
-      _address = v[2];
-    });
-    _toast('Informasi toko diperbarui');
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      final updatedUser = await repo.updateStore(
+        storeName: v[0],
+        category: v[1],
+        address: v[2],
+      );
+      if (!mounted) return;
+      context.read<AuthBloc>().add(AuthProfileUpdated(user: updatedUser));
+      setState(() {
+        _storeName = v[0];
+        _category = v[1];
+        _address = v[2];
+      });
+      _toast('Informasi toko berhasil diperbarui');
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   Future<void> _changePassword() async {
@@ -129,9 +276,27 @@ class _ProfileScreensState extends State<ProfileScreens> {
       },
     );
     if (v == null || !mounted) return;
-    // TODO: kirim ke API untuk mengganti kata sandi
-    setState(() => _passwordInfo = 'Baru saja diperbarui');
-    _toast('Kata sandi berhasil diubah');
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      await repo.changePassword(
+        currentPassword: v[0],
+        newPassword: v[1],
+      );
+      final now = DateTime.now();
+      final info = 'Diperbarui ${_fmtJoined(now)}';
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString('password_updated_info', info);
+      if (!mounted) return;
+      setState(() => _passwordInfo = info);
+      _toast('Kata sandi berhasil diubah');
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   Future<void> _logout() async {
@@ -181,6 +346,10 @@ class _ProfileScreensState extends State<ProfileScreens> {
                     email: _email,
                     role: _role,
                     onEdit: _editProfile,
+                    activeItems: _activeItems,
+                    monthlyTransactions: _monthlyTransactions,
+                    joinedDate: _joinedDate,
+                    statsLoading: _statsLoading,
                   ),
                   const SizedBox(height: 16),
                   _SectionHeader(
@@ -223,7 +392,8 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle:
                               'Notifikasi saat stok mendekati batas minimum',
                           value: _lowStockAlert,
-                          onChanged: (v) => setState(() => _lowStockAlert = v),
+                          onChanged: (v) =>
+                              _updateNotificationPrefs(lowStock: v),
                         ),
                         AnimatedSize(
                           duration: const Duration(milliseconds: 220),
@@ -233,7 +403,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
                               ? _ThresholdPicker(
                                   value: _thresholdDays,
                                   onChanged: (d) =>
-                                      setState(() => _thresholdDays = d),
+                                      _updateNotificationPrefs(thresholdDays: d),
                                 )
                               : const SizedBox(width: double.infinity),
                         ),
@@ -243,7 +413,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle: 'Notifikasi segera saat stok mencapai 0',
                           value: _outOfStockAlert,
                           onChanged: (v) =>
-                              setState(() => _outOfStockAlert = v),
+                              _updateNotificationPrefs(outOfStock: v),
                         ),
                         const _Divider(),
                         _SwitchTile(
@@ -251,7 +421,8 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle:
                               'Ringkasan kebutuhan barang setiap awal pekan',
                           value: _weeklyReport,
-                          onChanged: (v) => setState(() => _weeklyReport = v),
+                          onChanged: (v) =>
+                              _updateNotificationPrefs(weeklyReport: v),
                         ),
                       ],
                     ),
@@ -369,11 +540,19 @@ class _ProfileBar extends StatelessWidget {
 class _ProfileCard extends StatelessWidget {
   final String name, email, role;
   final VoidCallback onEdit;
+  final int activeItems;
+  final int monthlyTransactions;
+  final String joinedDate;
+  final bool statsLoading;
   const _ProfileCard({
     required this.name,
     required this.email,
     required this.role,
     required this.onEdit,
+    required this.activeItems,
+    required this.monthlyTransactions,
+    required this.joinedDate,
+    required this.statsLoading,
   });
 
   @override
@@ -465,15 +644,28 @@ class _ProfileCard extends StatelessWidget {
               color: secondaryBg,
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Expanded(child: _MiniStat(value: '48', label: 'Item aktif')),
-                _VLine(),
                 Expanded(
-                    child: _MiniStat(value: '126', label: 'Transaksi/bulan')),
-                _VLine(),
+                  child: _MiniStat(
+                    value: statsLoading ? '...' : '$activeItems',
+                    label: 'Item aktif',
+                  ),
+                ),
+                const _VLine(),
                 Expanded(
-                    child: _MiniStat(value: 'Jan 2025', label: 'Bergabung')),
+                  child: _MiniStat(
+                    value: statsLoading ? '...' : '$monthlyTransactions',
+                    label: 'Transaksi/bln',
+                  ),
+                ),
+                const _VLine(),
+                Expanded(
+                  child: _MiniStat(
+                    value: joinedDate,
+                    label: 'Bergabung',
+                  ),
+                ),
               ],
             ),
           ),

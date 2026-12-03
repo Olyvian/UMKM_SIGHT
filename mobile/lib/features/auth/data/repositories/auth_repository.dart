@@ -167,6 +167,146 @@ class AuthRepository {
     }
   }
 
+  /// Memperbarui kata sandi pengguna yang sedang login (bukan via reset link).
+  /// [currentPassword] dipakai untuk re-authentikasi sebelum update.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final authUser = _auth.currentUser;
+    if (authUser == null || authUser.email == null) {
+      throw const AuthFailure('Sesi tidak ditemukan. Silakan masuk kembali.');
+    }
+    // Re-autentikasi untuk verifikasi kata sandi lama.
+    try {
+      await _auth.signInWithPassword(
+        email: authUser.email!,
+        password: currentPassword,
+      );
+    } catch (_) {
+      throw const AuthFailure('Kata sandi saat ini salah.');
+    }
+    try {
+      await _auth.updateUser(sb.UserAttributes(password: newPassword));
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal memperbarui kata sandi. Coba lagi.');
+    }
+  }
+
+  /// Memperbarui nama dan/atau email profil pengguna yang sedang login.
+  Future<({UserModel user, bool emailConfirmationSent})> updateProfile({
+    required String name,
+    required String email,
+  }) async {
+    var authUser = _auth.currentUser;
+    if (authUser == null) {
+      throw const AuthFailure('Sesi tidak ditemukan. Silakan masuk kembali.');
+    }
+    try {
+      // Perbarui nama di tabel profiles.
+      await _client
+          .from('profiles')
+          .update({'name': name.trim()})
+          .eq('id', authUser.id);
+
+      // Perbarui email di Supabase Auth hanya jika berubah.
+      final trimmedEmail = email.trim().toLowerCase();
+      var emailConfirmationSent = false;
+      if (trimmedEmail != (authUser.email ?? '').toLowerCase()) {
+        final res =
+            await _auth.updateUser(sb.UserAttributes(email: trimmedEmail));
+        authUser = res.user ?? authUser;
+        emailConfirmationSent =
+            (authUser.email ?? '').toLowerCase() != trimmedEmail;
+      }
+
+      final updated = await _loadAndCacheProfile(authUser);
+      return (user: updated, emailConfirmationSent: emailConfirmationSent);
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal memperbarui profil. Coba lagi.');
+    }
+  }
+
+  /// Memperbarui informasi toko (nama, kategori usaha, alamat).
+  /// `store_name` dan `address` disimpan di tabel `stores` (`user_id`),
+  /// sedangkan kategori usaha disimpan di metadata akun Supabase Auth.
+  Future<UserModel> updateStore({
+    required String storeName,
+    required String category,
+    required String address,
+  }) async {
+    var authUser = _auth.currentUser;
+    if (authUser == null) {
+      throw const AuthFailure('Sesi tidak ditemukan. Silakan masuk kembali.');
+    }
+    try {
+      await _client.from('stores').update({
+        'store_name': storeName.trim(),
+        'address': address.trim(),
+      }).eq('user_id', authUser.id);
+
+      final res = await _auth.updateUser(
+        sb.UserAttributes(data: {'store_category': category.trim()}),
+      );
+      authUser = res.user ?? authUser;
+
+      return await _loadAndCacheProfile(authUser);
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal memperbarui toko. Coba lagi.');
+    }
+  }
+
+  /// Memperbarui preferensi notifikasi toko di tabel `stores`.
+  Future<UserModel> updateNotificationPreferences({
+    required bool notifyLowStock,
+    required bool notifyOutOfStock,
+    required bool notifyWeeklyReport,
+    required int alertThresholdDays,
+  }) async {
+    final authUser = _auth.currentUser;
+    if (authUser == null) {
+      throw const AuthFailure('Sesi tidak ditemukan. Silakan masuk kembali.');
+    }
+    try {
+      await _client.from('stores').update({
+        'notify_low_stock': notifyLowStock,
+        'notify_out_of_stock': notifyOutOfStock,
+        'notify_weekly_report': notifyWeeklyReport,
+        'alert_threshold_days': alertThresholdDays.clamp(1, 30),
+      }).eq('user_id', authUser.id);
+
+      return await _loadAndCacheProfile(authUser);
+    } catch (e) {
+      throw _failure(e,
+          fallback: 'Gagal menyimpan preferensi notifikasi. Coba lagi.');
+    }
+  }
+
+  /// Mengambil statistik ringkas untuk halaman Profil:
+  /// jumlah item aktif (dari view `store_summary`) dan jumlah transaksi bulan ini
+  /// (dari tabel `stock_movements` tipe IN/OUT).
+  Future<({int activeItems, int monthlyTransactions})> fetchProfileStats() async {
+    try {
+      final now = DateTime.now();
+      final monthStart = DateTime(now.year, now.month, 1).toUtc().toIso8601String();
+
+      final summaryRow =
+          await _client.from('store_summary').select('active_items').single();
+      final movementRows = await _client
+          .from('stock_movements')
+          .select('id')
+          .inFilter('movement_type', const ['IN', 'OUT'])
+          .gte('created_at', monthStart);
+
+      return (
+        activeItems: (summaryRow['active_items'] as num?)?.toInt() ?? 0,
+        monthlyTransactions: (movementRows as List).length,
+      );
+    } catch (_) {
+      return (activeItems: 0, monthlyTransactions: 0);
+    }
+  }
+
   // ---------------------------------------------------------------------------
 
   /// Profil dari database; bila gagal, jatuh ke metadata akun.
@@ -181,20 +321,33 @@ class AuthRepository {
   Future<UserModel> _loadAndCacheProfile(sb.User authUser) async {
     final row = await _client
         .from('profiles')
-        .select('name, role, stores(id, store_name, address, phone)')
+        .select(
+          'name, role, stores(id, store_name, address, phone, created_at, '
+          'notify_low_stock, notify_out_of_stock, notify_weekly_report, '
+          'alert_threshold_days)',
+        )
         .eq('id', authUser.id)
         .single();
 
     final stores = row['stores'];
-    final store =
+    final rawStore =
         stores is List ? (stores.isEmpty ? null : stores.first) : stores;
+    final storeMap = rawStore is Map<String, dynamic>
+        ? Map<String, dynamic>.from(rawStore)
+        : null;
+
+    final metaCategory =
+        (authUser.userMetadata?['store_category'] as String?)?.trim();
+    if (storeMap != null && metaCategory != null && metaCategory.isNotEmpty) {
+      storeMap['category'] = metaCategory;
+    }
 
     final user = UserModel.fromJson({
       'id': authUser.id,
       'name': row['name'],
       'email': authUser.email ?? '',
       'role': row['role'] ?? 'OWNER',
-      if (store is Map<String, dynamic>) 'store': store,
+      if (storeMap != null) 'store': storeMap,
     });
     await _storage.saveUser(user.toJson());
     return user;
@@ -204,13 +357,18 @@ class AuthRepository {
     final meta = authUser.userMetadata ?? const <String, dynamic>{};
     final name = (meta['name'] as String?)?.trim();
     final storeName = (meta['store_name'] as String?)?.trim();
+    final category = (meta['store_category'] as String?)?.trim();
     return UserModel.fromJson({
       'id': authUser.id,
       'name': (name == null || name.isEmpty) ? 'Pemilik Toko' : name,
       'email': authUser.email ?? '',
       'role': 'OWNER',
       if (storeName != null && storeName.isNotEmpty)
-        'store': {'id': '', 'store_name': storeName},
+        'store': {
+          'id': '',
+          'store_name': storeName,
+          if (category != null && category.isNotEmpty) 'category': category,
+        },
     });
   }
 
