@@ -35,7 +35,8 @@ UMKM Sight adalah aplikasi mobile asisten cerdas untuk pemilik UMKM. Aplikasi me
 |---|---|
 | Aplikasi mobile | Flutter (Dart), `go_router`, `flutter_bloc` / `riverpod`, `dio`, `sqflite`, `shared_preferences` |
 | Backend API | Laravel (REST API) |
-| Basis data | PostgreSQL |
+| Panel admin web | Next.js 15 (App Router), TypeScript, Tailwind CSS, Supabase Auth + RLS (`web-admin/`) |
+| Basis data | PostgreSQL (Supabase) |
 | Layanan ML | Python / FastAPI (ARIMA / SARIMA, Prophet, LSTM-GRU) |
 | Notifikasi | Firebase Cloud Messaging (FCM) |
 | Dataset | [UCI Online Retail Dataset](https://archive.ics.uci.edu/dataset/352/online+retail) (541.909 transaksi) |
