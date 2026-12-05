@@ -1,8 +1,11 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/category_option.dart';
 import '../models/product_overview.dart';
+import '../models/stock_movement.dart';
 import '../models/stock_movement_item.dart';
+import '../models/supplier_option.dart';
 
 class ProductFailure implements Exception {
   const ProductFailure(this.message);
@@ -31,6 +34,58 @@ class ProductRepository {
     }
   }
 
+  Future<List<StockMovement>> fetchStockMovements() async {
+    const pageSize = 500;
+    final movements = <StockMovement>[];
+    var offset = 0;
+
+    try {
+      while (true) {
+        final rows = await _client
+            .from('stock_movements')
+            .select(
+              'id, movement_type, quantity, stock_before, stock_after, '
+              'created_at, note, products(name, unit), transactions(invoice_no)',
+            )
+            .order('created_at', ascending: false)
+            .range(offset, offset + pageSize - 1);
+        movements.addAll(rows.map(StockMovement.fromJson));
+        if (rows.length < pageSize) break;
+        offset += pageSize;
+      }
+      return movements;
+    } on PostgrestException catch (error) {
+      throw _failure(error, 'Gagal memuat riwayat transaksi.');
+    } on FormatException catch (error) {
+      throw ProductFailure(
+          'Data riwayat transaksi tidak sesuai: ${error.message}');
+    }
+  }
+
+  Future<List<SupplierOption>> fetchSuppliers() async {
+    try {
+      final rows =
+          await _client.from('suppliers').select('id, name').order('name');
+      return rows.map(SupplierOption.fromJson).toList();
+    } on PostgrestException catch (error) {
+      throw _failure(error, 'Gagal memuat daftar pemasok.');
+    } on FormatException catch (error) {
+      throw ProductFailure('Data pemasok tidak sesuai: ${error.message}');
+    }
+  }
+
+  Future<List<CategoryOption>> fetchCategories() async {
+    try {
+      final rows =
+          await _client.from('categories').select('id, name').order('name');
+      return rows.map(CategoryOption.fromJson).toList();
+    } on PostgrestException catch (error) {
+      throw _failure(error, 'Gagal memuat kategori produk.');
+    } on FormatException catch (error) {
+      throw ProductFailure('Data kategori tidak sesuai: ${error.message}');
+    }
+  }
+
   Future<String> createProduct({
     required String stockCode,
     required String name,
@@ -38,8 +93,10 @@ class ProductRepository {
     required double unitPrice,
     required int reorderThreshold,
     required bool isMonitored,
+    required String categoryName,
   }) async {
     try {
+      final categoryId = await _findOrCreateCategory(categoryName);
       final row = await _client
           .from('products')
           .insert({
@@ -49,12 +106,41 @@ class ProductRepository {
             'unit_price': unitPrice,
             'reorder_threshold': reorderThreshold,
             'is_monitored': isMonitored,
+            'category_id': categoryId,
           })
           .select('id')
           .single();
       return row['id'] as String;
     } on PostgrestException catch (error) {
       throw _failure(error, 'Gagal menambahkan produk.');
+    }
+  }
+
+  Future<String> _findOrCreateCategory(String name) async {
+    try {
+      final existing = await _client
+          .from('categories')
+          .select('id')
+          .eq('name', name)
+          .maybeSingle();
+      if (existing != null) return existing['id'] as String;
+
+      final created = await _client
+          .from('categories')
+          .insert({'name': name})
+          .select('id')
+          .single();
+      return created['id'] as String;
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        final existing = await _client
+            .from('categories')
+            .select('id')
+            .eq('name', name)
+            .maybeSingle();
+        if (existing != null) return existing['id'] as String;
+      }
+      throw _failure(error, 'Gagal menyimpan kategori produk.');
     }
   }
 
@@ -261,6 +347,8 @@ class ProductRepository {
     required String productId,
     required int quantity,
     String? note,
+    String? supplierId,
+    double? unitPrice,
   }) async {
     try {
       await _client.rpc(
@@ -269,6 +357,8 @@ class ProductRepository {
           'p_product_id': productId,
           'p_quantity': quantity,
           'p_note': note,
+          'p_supplier_id': supplierId,
+          'p_unit_price': unitPrice,
         },
       );
     } on PostgrestException catch (error) {
@@ -295,29 +385,6 @@ class ProductRepository {
     }
   }
 
-  /// Mengambil riwayat mutasi stok (keluar/masuk) milik toko yang sedang login.
-  /// Data otomatis tersaring oleh Row Level Security (RLS) di Supabase.
-  Future<List<StockMovementItem>> fetchStockMovements({int limit = 200}) async {
-    try {
-      final rows = await _client
-          .from('stock_movements')
-          .select(
-            'id, movement_type, quantity, stock_before, stock_after, note, '
-            'created_at, products(name, unit), transactions(invoice_no)',
-          )
-          .inFilter('movement_type', const ['IN', 'OUT'])
-          .order('created_at', ascending: false)
-          .limit(limit);
-
-      return rows.map(StockMovementItem.fromJson).toList();
-    } on PostgrestException catch (error) {
-      throw _failure(error, 'Gagal memuat riwayat transaksi.');
-    } on FormatException catch (error) {
-      throw ProductFailure('Data riwayat transaksi tidak sesuai: ${error.message}');
-    }
-  }
-
-  /// Mengambil riwayat mutasi stok untuk satu produk tertentu.
   Future<List<StockMovementItem>> fetchProductMovements(
     String productId, {
     int limit = 20,

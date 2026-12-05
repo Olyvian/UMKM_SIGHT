@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../features/products/data/models/category_option.dart';
 import '../../features/products/data/models/product_overview.dart';
 import '../../features/products/data/repositories/product_repository.dart';
 import '../../features/products/presentation/widgets/product_form_dialog.dart';
@@ -97,7 +98,25 @@ class _ProductScreensState extends State<ProductScreens> {
 
   Future<void> _editProduct([ProductOverview? product]) async {
     if (_isWorking) return;
-    final form = await showProductFormDialog(context, product: product);
+    var categories = const <CategoryOption>[];
+    if (product == null) {
+      try {
+        categories = await _productRepository.fetchCategories();
+      } catch (error) {
+        if (!mounted) return;
+        final message = error is ProductFailure
+            ? error.message
+            : 'Gagal memuat kategori produk: $error';
+        _showMessage(message, isError: true);
+        return;
+      }
+    }
+    if (!mounted) return;
+    final form = await showProductFormDialog(
+      context,
+      product: product,
+      categories: categories,
+    );
     if (form == null) return;
 
     await _mutate(
@@ -120,7 +139,24 @@ class _ProductScreensState extends State<ProductScreens> {
         unitPrice: form.unitPrice,
         reorderThreshold: form.reorderThreshold,
         isMonitored: form.isMonitored,
+        categoryName: form.categoryName,
       );
+      if (form.initialStock > 0) {
+        try {
+          await _productRepository.adjustStock(
+            productId: id,
+            newStock: form.initialStock,
+            note: 'Stok awal',
+          );
+        } catch (error) {
+          if (mounted) _refreshProducts();
+          final detail =
+              error is ProductFailure ? error.message : error.toString();
+          throw ProductFailure(
+            'Produk berhasil dibuat, tetapi stok awal gagal disimpan: $detail',
+          );
+        }
+      }
       if (form.image != null) {
         if (mounted) _refreshProducts();
         await _productRepository.uploadProductImage(
@@ -748,9 +784,8 @@ class _ProductTile extends StatelessWidget {
                       TextSpan(
                         text: '${product.currentStock} ${product.unit}',
                         style: TextStyle(
-                          fontWeight: s.stockBold
-                              ? FontWeight.w500
-                              : FontWeight.w600,
+                          fontWeight:
+                              s.stockBold ? FontWeight.w500 : FontWeight.w600,
                           color: s.stockColor,
                         ),
                       ),
