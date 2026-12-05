@@ -48,6 +48,8 @@ from umkm_ml.supabase_sync import (  # noqa: E402
 
 from .schemas import (  # noqa: E402
     HealthResponse,
+    ModelInfo,
+    ModelsResponse,
     PredictionPoint,
     PredictRequest,
     PredictResponse,
@@ -289,6 +291,27 @@ def health() -> HealthResponse:
     )
 
 
+@app.get("/models", response_model=ModelsResponse, tags=["System"])
+def list_models() -> ModelsResponse:
+    """Daftar metadata versi model yang tersedia (tanpa memuat file .pkl)."""
+    metas = registry.list_model_metadata()
+    return ModelsResponse(
+        pipeline_version=registry.PIPELINE_VERSION,
+        total=len(metas),
+        models=[
+            ModelInfo(
+                product_id=meta.product_id,
+                model_name=meta.model_name,
+                trained_at=meta.trained_at,
+                data_last_date=meta.data_last_date,
+                pipeline_version=meta.pipeline_version,
+                metrics=meta.metrics,
+            )
+            for meta in metas
+        ],
+    )
+
+
 @app.post("/predict", response_model=PredictResponse, tags=["Forecasting"])
 def predict(req: PredictRequest) -> PredictResponse:
     t0 = time.perf_counter()
@@ -399,6 +422,7 @@ def predict(req: PredictRequest) -> PredictResponse:
         stockout=stockout_resp,
         metrics=loaded.metadata.metrics,
         trained_at=loaded.metadata.trained_at,
+        data_last_date=loaded.metadata.data_last_date,
         pipeline_version=loaded.metadata.pipeline_version,
         elapsed_ms=round((time.perf_counter() - t0) * 1000, 2),
     )

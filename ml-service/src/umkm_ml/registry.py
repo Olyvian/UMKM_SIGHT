@@ -93,6 +93,28 @@ def available_model_files(artifact_dir: Path | None = None) -> list[Path]:
     return sorted(base.glob("product_*_model.pkl"))
 
 
+def list_model_metadata(artifact_dir: Path | None = None) -> list[ModelMetadata]:
+    """Daftar metadata semua model dari file ``*_meta.json`` tanpa memuat ``.pkl``.
+
+    Dipakai endpoint ``/models`` agar klien (mis. web admin) bisa melihat versi
+    model (``trained_at``, ``data_last_date``, ``pipeline_version``, metrik)
+    tanpa membebani memori dengan memuat seluruh model ke cache.
+    """
+    base = artifact_dir or config.ARTIFACT_DIR
+    if not base.exists():
+        return []
+
+    result: list[ModelMetadata] = []
+    for meta_path in sorted(base.glob("product_*_meta.json")):
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            logger.warning("Metadata model rusak/terlewat: %s", meta_path.name)
+            continue
+        result.append(ModelMetadata.from_dict(data))
+    return result
+
+
 def _paths_for(product_id: str | int, artifact_dir: Path | None = None) -> tuple[Path, Path]:
     base = artifact_dir or config.ARTIFACT_DIR
     slug = _safe_slug(product_id)

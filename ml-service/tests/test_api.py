@@ -111,6 +111,8 @@ def test_predict_live_history_cukup_dan_cepat(tmp_path: Path, monkeypatch):
     assert body2["elapsed_ms"] < 1000.0
     assert body2["stockout"]["status"] == "out_of_stock"
     assert body2["stockout"]["should_alert"] is True
+    assert body2["data_last_date"] is not None
+    assert body2["pipeline_version"] == registry.PIPELINE_VERSION
 
 
 def test_predict_history_kurang_dari_28_hari_mengembalikan_insufficient_data(
@@ -133,6 +135,36 @@ def test_predict_history_kurang_dari_28_hari_mengembalikan_insufficient_data(
     body = resp.json()
     assert body["status"] == "insufficient_data"
     assert body["predictions"] == []
+
+
+def test_models_endpoint_menampilkan_metadata_versi(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(config, "ARTIFACT_DIR", tmp_path)
+    registry.clear_cache()
+
+    series = pd.Series(
+        [10.0, 12.0, 11.0, 13.0, 12.0, 14.0, 11.0] * 5,
+        index=pd.date_range("2026-01-01", periods=35, freq="D"),
+    )
+    model = MovingAverageForecaster().fit(series)
+    meta = registry.ModelMetadata(
+        product_id="META-01",
+        model_name="moving_average",
+        trained_at="2026-12-05T00:00:00+00:00",
+        data_last_date="2026-02-04",
+        metrics={"mae": 1.0, "rmse": 1.2, "mape": 0.1, "wape": 0.09},
+    )
+    registry.save_model("META-01", model, meta, artifact_dir=tmp_path)
+
+    resp = client.get("/models")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["pipeline_version"] == registry.PIPELINE_VERSION
+    assert body["total"] == 1
+    entry = body["models"][0]
+    assert entry["product_id"] == "META-01"
+    assert entry["data_last_date"] == "2026-02-04"
+    assert entry["pipeline_version"] == registry.PIPELINE_VERSION
+    assert entry["metrics"]["mae"] == pytest.approx(1.0)
 
 
 def test_admin_endpoints_dilindungi_api_secret(monkeypatch):

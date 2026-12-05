@@ -55,6 +55,7 @@ class PredictResponse(BaseModel):
     stockout: StockoutResponse
     metrics: dict[str, float | None] = Field(default_factory=dict)
     trained_at: str | None = None
+    data_last_date: str | None = None
     pipeline_version: str
     elapsed_ms: float
 
@@ -65,6 +66,21 @@ class HealthResponse(BaseModel):
     available_models_count: int
     cached_models_count: int
     supabase_configured: bool
+
+
+class ModelInfo(BaseModel):
+    product_id: str
+    model_name: str
+    trained_at: str
+    data_last_date: str | None = None
+    pipeline_version: str
+    metrics: dict[str, float | None] = Field(default_factory=dict)
+
+
+class ModelsResponse(BaseModel):
+    pipeline_version: str
+    total: int
+    models: list[ModelInfo] = Field(default_factory=list)
 
 
 class SyncStoreRequest(BaseModel):
