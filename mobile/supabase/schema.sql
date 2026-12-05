@@ -65,6 +65,7 @@
 create table if not exists public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
   name        text not null,
+  avatar_path text,
   role        text not null default 'OWNER' check (role in ('OWNER', 'ADMIN')),
   is_active   boolean not null default true,
   created_at  timestamptz not null default now(),
@@ -75,11 +76,15 @@ create table if not exists public.stores (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null unique references public.profiles (id) on delete cascade,
   store_name  text not null,
+  category    text,
   address     text,
   phone       text,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists avatar_path text;
+alter table public.stores add column if not exists category text;
 
 
 -- =============================================================================
@@ -1122,8 +1127,8 @@ revoke all on public.profiles, public.stores from anon;
 revoke insert, delete, update on public.profiles, public.stores from authenticated;
 
 grant select on public.profiles, public.stores to authenticated;
-grant update (name) on public.profiles to authenticated;
-grant update (store_name, address, phone,
+grant update (name, avatar_path) on public.profiles to authenticated;
+grant update (store_name, category, address, phone,
               notify_low_stock, notify_out_of_stock, notify_weekly_report, alert_threshold_days)
   on public.stores to authenticated;
 
@@ -1187,7 +1192,7 @@ grant execute on function public.restock_alert_candidates(integer, interval)    
 
 -- =============================================================================
 -- BAGIAN 17: Penyimpanan gambar produk
--- Gambar disimpan di bucket private, bukan di kolom database.
+-- Gambar produk private; foto profil public dan path-nya disimpan di profiles.
 -- =============================================================================
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -1235,6 +1240,53 @@ create policy "product_images_delete_own"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'product-images'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+-- Foto profil disimpan di bucket public agar URL dapat dilihat siapa saja.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'profile-photos',
+  'profile-photos',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set public = true,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "profile_photos_select_public" on storage.objects;
+create policy "profile_photos_select_public"
+  on storage.objects for select to public
+  using (bucket_id = 'profile-photos');
+
+drop policy if exists "profile_photos_insert_own" on storage.objects;
+create policy "profile_photos_insert_own"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists "profile_photos_update_own" on storage.objects;
+create policy "profile_photos_update_own"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  )
+  with check (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists "profile_photos_delete_own" on storage.objects;
+create policy "profile_photos_delete_own"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'profile-photos'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
 
