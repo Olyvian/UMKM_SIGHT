@@ -441,30 +441,6 @@ class _ProfileScreensState extends State<ProfileScreens> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const _SectionHeader(title: 'Lainnya'),
-                  const SizedBox(height: 12),
-                  SoftCard(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                    child: Column(
-                      children: [
-                        _NavTile(
-                          icon: Icons.help_outline_rounded,
-                          title: 'Bantuan & Dukungan',
-                          subtitle: 'Pertanyaan umum dan kontak tim',
-                          onTap: () => _toast('Halaman bantuan belum tersedia'),
-                        ),
-                        const _Divider(),
-                        _NavTile(
-                          icon: Icons.info_outline_rounded,
-                          title: 'Tentang UMKM Sight',
-                          subtitle: 'Versi 1.0.0',
-                          onTap: () => _toast('UMKM Sight versi 1.0.0'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
                   SoftCard(
                     onTap: _logout,
                     radius: 6,
