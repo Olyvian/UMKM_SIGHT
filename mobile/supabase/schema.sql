@@ -65,6 +65,7 @@
 create table if not exists public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
   name        text not null,
+  avatar_path text,
   role        text not null default 'OWNER' check (role in ('OWNER', 'ADMIN')),
   is_active   boolean not null default true,
   created_at  timestamptz not null default now(),
@@ -75,11 +76,15 @@ create table if not exists public.stores (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null unique references public.profiles (id) on delete cascade,
   store_name  text not null,
+  category    text,
   address     text,
   phone       text,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists avatar_path text;
+alter table public.stores add column if not exists category text;
 
 
 -- =============================================================================
@@ -1122,8 +1127,8 @@ revoke all on public.profiles, public.stores from anon;
 revoke insert, delete, update on public.profiles, public.stores from authenticated;
 
 grant select on public.profiles, public.stores to authenticated;
-grant update (name) on public.profiles to authenticated;
-grant update (store_name, address, phone,
+grant update (name, avatar_path) on public.profiles to authenticated;
+grant update (store_name, category, address, phone,
               notify_low_stock, notify_out_of_stock, notify_weekly_report, alert_threshold_days)
   on public.stores to authenticated;
 
@@ -1187,7 +1192,7 @@ grant execute on function public.restock_alert_candidates(integer, interval)    
 
 -- =============================================================================
 -- BAGIAN 17: Penyimpanan gambar produk
--- Gambar disimpan di bucket private, bukan di kolom database.
+-- Gambar produk private; foto profil public dan path-nya disimpan di profiles.
 -- =============================================================================
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -1237,6 +1242,266 @@ create policy "product_images_delete_own"
     bucket_id = 'product-images'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
+
+-- Foto profil disimpan di bucket public agar URL dapat dilihat siapa saja.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'profile-photos',
+  'profile-photos',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set public = true,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "profile_photos_select_public" on storage.objects;
+create policy "profile_photos_select_public"
+  on storage.objects for select to public
+  using (bucket_id = 'profile-photos');
+
+drop policy if exists "profile_photos_insert_own" on storage.objects;
+create policy "profile_photos_insert_own"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists "profile_photos_update_own" on storage.objects;
+create policy "profile_photos_update_own"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  )
+  with check (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists "profile_photos_delete_own" on storage.objects;
+create policy "profile_photos_delete_own"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+
+-- =============================================================================
+-- BAGIAN 18: Akses Role ADMIN (RLS Policy lintas toko & RPC Khusus Admin)
+-- Selaras dengan `supabase/migration_admin_access.sql` untuk UC20 - UC23.
+-- =============================================================================
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role = 'ADMIN'
+      and is_active = true
+  );
+$$;
+
+drop policy if exists "profiles_admin_select_all" on public.profiles;
+create policy "profiles_admin_select_all" on public.profiles
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "stores_admin_select_all" on public.stores;
+create policy "stores_admin_select_all" on public.stores
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "products_admin_select_all" on public.products;
+create policy "products_admin_select_all" on public.products
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "transactions_admin_select_all" on public.transactions;
+create policy "transactions_admin_select_all" on public.transactions
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "forecasts_admin_select_all" on public.forecasts;
+create policy "forecasts_admin_select_all" on public.forecasts
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "forecast_details_admin_select_all" on public.forecast_details;
+create policy "forecast_details_admin_select_all" on public.forecast_details
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "notifications_admin_select_all" on public.notifications;
+create policy "notifications_admin_select_all" on public.notifications
+  for select to authenticated
+  using (public.is_admin());
+
+create or replace function public.admin_list_users()
+returns table (
+  user_id            uuid,
+  email              text,
+  name               text,
+  role               text,
+  is_active          boolean,
+  created_at         timestamptz,
+  store_id           uuid,
+  store_name         text,
+  address            text,
+  phone              text,
+  product_count      bigint,
+  transaction_count  bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'FORBIDDEN: hanya admin aktif yang diizinkan mengakses daftar pengguna.';
+  end if;
+
+  return query
+  select
+    p.id                                   as user_id,
+    u.email::text                          as email,
+    p.name                                 as name,
+    p.role                                 as role,
+    p.is_active                            as is_active,
+    p.created_at                           as created_at,
+    s.id                                   as store_id,
+    s.store_name                           as store_name,
+    s.address                              as address,
+    s.phone                                as phone,
+    coalesce(prod.cnt, 0)::bigint          as product_count,
+    coalesce(tx.cnt, 0)::bigint            as transaction_count
+  from public.profiles p
+  join auth.users u on u.id = p.id
+  left join public.stores s on s.user_id = p.id
+  left join (
+    select pr.store_id, count(*) as cnt
+    from public.products pr
+    where pr.is_active = true
+    group by pr.store_id
+  ) prod on prod.store_id = s.id
+  left join (
+    select tr.store_id, count(*) as cnt
+    from public.transactions tr
+    group by tr.store_id
+  ) tx on tx.store_id = s.id
+  order by p.created_at desc;
+end;
+$$;
+
+create or replace function public.admin_set_user_active(
+  p_user_id   uuid,
+  p_is_active boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'FORBIDDEN: hanya admin aktif yang diizinkan mengubah status pengguna.';
+  end if;
+
+  if p_user_id = auth.uid() and not p_is_active then
+    raise exception 'SELF_DEACTIVATE_FORBIDDEN: admin tidak dapat menonaktifkan akunnya sendiri.';
+  end if;
+
+  update public.profiles
+     set is_active = p_is_active
+   where id = p_user_id;
+
+  if not found then
+    raise exception 'USER_NOT_FOUND: pengguna % tidak ditemukan.', p_user_id;
+  end if;
+end;
+$$;
+
+create or replace function public.admin_activate_ml_model(
+  p_model_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'FORBIDDEN: hanya admin aktif yang diizinkan mengaktifkan model ML.';
+  end if;
+
+  if not exists (select 1 from public.ml_models where id = p_model_id) then
+    raise exception 'MODEL_NOT_FOUND: model ML % tidak ditemukan.', p_model_id;
+  end if;
+
+  update public.ml_models
+     set is_active = false
+   where is_active = true
+     and id <> p_model_id;
+
+  update public.ml_models
+     set is_active = true
+   where id = p_model_id;
+end;
+$$;
+
+create or replace function public.admin_dashboard_summary()
+returns table (
+  total_users            bigint,
+  active_stores          bigint,
+  total_products         bigint,
+  out_of_stock_products  bigint,
+  restock_products       bigint,
+  total_notifications    bigint,
+  unread_notifications   bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'FORBIDDEN: hanya admin aktif yang diizinkan melihat ringkasan sistem.';
+  end if;
+
+  return query
+  select
+    (select count(*) from public.profiles where role = 'OWNER')::bigint,
+    (select count(*) from public.stores s join public.profiles p on p.id = s.user_id where p.is_active = true)::bigint,
+    (select count(*) from public.products where is_active = true)::bigint,
+    (select count(*) from public.products where is_active = true and current_stock <= 0)::bigint,
+    (select count(*) from public.products where is_active = true and current_stock > 0 and current_stock <= reorder_threshold)::bigint,
+    (select count(*) from public.notifications)::bigint,
+    (select count(*) from public.notifications where is_read = false)::bigint;
+end;
+$$;
+
+revoke all on function public.is_admin()                             from public, anon;
+revoke all on function public.admin_list_users()                     from public, anon;
+revoke all on function public.admin_set_user_active(uuid, boolean)   from public, anon;
+revoke all on function public.admin_activate_ml_model(uuid)          from public, anon;
+revoke all on function public.admin_dashboard_summary()              from public, anon;
+
+grant execute on function public.is_admin()                           to authenticated;
+grant execute on function public.admin_list_users()                   to authenticated;
+grant execute on function public.admin_set_user_active(uuid, boolean) to authenticated;
+grant execute on function public.admin_activate_ml_model(uuid)        to authenticated;
+grant execute on function public.admin_dashboard_summary()            to authenticated;
 
 
 -- =============================================================================

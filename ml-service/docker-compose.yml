@@ -1,0 +1,34 @@
+services:
+  ml-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: umkm-sight-ml-service:latest
+    container_name: umkm-sight-ml
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    # Nilai diambil dari file .env pada folder ini (docker compose membaca .env
+    # otomatis untuk interpolasi). Default kosong agar container tetap bisa
+    # dijalankan tanpa .env (endpoint /train & /sync-store akan menolak).
+    environment:
+      PORT: "8000"
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      ML_API_SECRET: ${ML_API_SECRET:-}
+    volumes:
+      # Model .pkl, metadata versi, dan hasil forecast disimpan di host agar
+      # tidak hilang saat container dibuat ulang.
+      - ./artifacts:/app/artifacts
+      # Dataset mentah (retail_sales_ml_apl.csv, dll.) dipakai endpoint /train.
+      - ./data:/app/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

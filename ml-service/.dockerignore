@@ -1,0 +1,22 @@
+# Virtual environment & cache Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets (jangan pernah masuk image)
+.env
+.env.*
+!.env.example
+
+# Dataset mentah & artefak model: di-mount lewat docker-compose, bukan COPY.
+data/raw/
+artifacts/
+
+# Notebook & file pengembangan yang tidak dibutuhkan saat runtime
+notebooks/
+*.png
+*.ipynb
+.DS_Store
+Thumbs.db

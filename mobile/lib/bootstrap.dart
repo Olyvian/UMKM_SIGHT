@@ -17,6 +17,7 @@ import 'features/analytics/data/repositories/forecast_repository.dart';
 import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/dashboard/data/repositories/dashboard_repository.dart';
+import 'features/notifications/data/repositories/notification_repository.dart';
 import 'features/products/data/repositories/product_repository.dart';
 
 /// Inisialisasi bersama untuk semua entry point.
@@ -62,20 +63,26 @@ Future<void> bootstrap({bool resetSession = false}) async {
   final forecastRepository = ForecastRepository(
     client: Supabase.instance.client,
   );
+  final notificationRepository = NotificationRepository(
+    client: Supabase.instance.client,
+  );
 
   runApp(
     RepositoryProvider.value(
-      value: forecastRepository,
+      value: notificationRepository,
       child: RepositoryProvider.value(
-        value: dashboardRepository,
+        value: forecastRepository,
         child: RepositoryProvider.value(
-          value: productRepository,
+          value: dashboardRepository,
           child: RepositoryProvider.value(
-            value: authRepository,
-            child: BlocProvider(
-              create: (_) => AuthBloc(authRepository: authRepository)
-                ..add(const AuthSessionChecked()),
-              child: UmkmSightApp(startAtPasswordReset: startAtPasswordReset),
+            value: productRepository,
+            child: RepositoryProvider.value(
+              value: authRepository,
+              child: BlocProvider(
+                create: (_) => AuthBloc(authRepository: authRepository)
+                  ..add(const AuthSessionChecked()),
+                child: UmkmSightApp(startAtPasswordReset: startAtPasswordReset),
+              ),
             ),
           ),
         ),

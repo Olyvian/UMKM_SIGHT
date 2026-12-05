@@ -19,15 +19,23 @@ const _kRedBg = Color(0xFFFEE2E2);
 const _kGreen = Color(0xFF15803D);
 const _kGreenBg = Color(0xFFDCFCE7);
 const _kGrey = Color(0xFF334155);
-const _kBox = Color(0xFFEFF2FB);
-const _kBadgeBlue = Color(0xFFE0E7FF);
 
-const _kDefaultAlgorithm = 'ARIMA (Autoregressive Integrated Moving Average)';
+const _kDefaultAlgorithm = 'Model Time Series';
 
 // ---------- Helper tanggal ----------
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 String _fmt(DateTime d, {bool year = false}) =>
@@ -64,8 +72,10 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
   int _horizon = 7;
 
   Forecast? _currentForecast;
+  final Map<String, Forecast> _liveForecastCache = {};
   List<double> _actualSales = [0, 0, 0, 0, 0, 0, 0];
   bool _loadingForecast = false;
+  bool _predicting = false;
 
   @override
   void initState() {
@@ -119,8 +129,15 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
 
     try {
       final forecastRepo = context.read<ForecastRepository>();
-      final forecast = await forecastRepo.fetchLatestForecast(product.id);
-      final actual = await forecastRepo.fetchRecentDailySales(product.id, days: 7);
+      final cacheKey = '${product.id}-$_horizon';
+      final cached = _liveForecastCache[cacheKey];
+      final forecast = cached ??
+          await forecastRepo.fetchLatestForecast(
+            product.id,
+            horizonDays: _horizon,
+          );
+      final actual =
+          await forecastRepo.fetchRecentDailySales(product.id, days: 7);
 
       if (!mounted) return;
 
@@ -141,64 +158,61 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
     }
   }
 
+  Future<void> _runLivePrediction() async {
+    if (_products.isEmpty || _predicting) return;
+    final product = _products[_productIdx];
+
+    setState(() => _predicting = true);
+    try {
+      final forecastRepo = context.read<ForecastRepository>();
+      final forecast = await forecastRepo.predictOnDemand(
+        productId: product.id,
+        stockCode: product.stockCode,
+        currentStock: product.currentStock,
+        horizonDays: _horizon,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _liveForecastCache['${product.id}-$_horizon'] = forecast;
+        _currentForecast = forecast;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Prediksi $_horizon hari untuk ${product.name} diperbarui.',
+          ),
+          backgroundColor: AppColors.primaryOf(context),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _predicting = false);
+      }
+    }
+  }
+
   Future<void> _pickProduct() async {
     if (_products.isEmpty) return;
 
     final picked = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceOf(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.hint,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Pilih Produk',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _products.length,
-                  itemBuilder: (ctx, i) {
-                    final p = _products[i];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(p.name,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textDark)),
-                      subtitle: Text('SKU: ${p.stockCode} • Stok: ${p.currentStock} ${p.unit}'),
-                      trailing: i == _productIdx
-                          ? const Icon(Icons.check_circle_rounded,
-                              color: AppColors.primary)
-                          : null,
-                      onTap: () => Navigator.pop(context, i),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => _ProductPickerSheet(
+        products: _products,
+        selectedIndex: _productIdx,
       ),
     );
 
@@ -211,7 +225,7 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.backgroundOf(context),
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -255,14 +269,16 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                style:
+                    const TextStyle(fontSize: 13, color: AppColors.textMuted),
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _loadData,
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Coba Lagi'),
-                style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                style:
+                    FilledButton.styleFrom(backgroundColor: AppColors.primary),
               ),
             ],
           ),
@@ -304,7 +320,8 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _loadData,
-                style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                style:
+                    FilledButton.styleFrom(backgroundColor: AppColors.primary),
                 child: const Text('Segarkan'),
               ),
             ],
@@ -320,29 +337,68 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           const _PageHeader(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           _ProductSelector(
             product: currentProduct,
             onTap: _pickProduct,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _StatusCard(
             product: currentProduct,
             forecast: _currentForecast,
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           _SectionTitle(
             title: 'Proyeksi Permintaan',
-            subtitle: 'Tren aktual & peramalan ARIMA ke depan',
+            subtitle: 'Penjualan aktual vs proyeksi kebutuhan',
             trailing: _HorizonSwitch(
               value: _horizon,
-              onChanged: (h) => setState(() => _horizon = h),
+              onChanged: (h) async {
+                setState(() => _horizon = h);
+                await _loadForecastForProduct(_products[_productIdx]);
+              },
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed:
+                  (_predicting || _loadingForecast) ? null : _runLivePrediction,
+              icon: _predicting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(
+                _predicting
+                    ? 'Memproses prediksi $_horizon hari...'
+                    : 'Hitung Ulang Prediksi ($_horizon hr)',
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryOf(context),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size.fromHeight(42),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           _ChartCard(
             product: currentProduct,
             forecast: _currentForecast,
@@ -350,14 +406,14 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
             horizon: _horizon,
             isLoading: _loadingForecast,
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           const _SectionTitle(title: 'Rekomendasi Aksi'),
           const SizedBox(height: 14),
           _RecommendationCard(
             product: currentProduct,
             forecast: _currentForecast,
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           const _SectionTitle(
             title: 'Evaluasi Model ML',
             trailing: Row(
@@ -367,8 +423,7 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
                     size: 18, color: AppColors.textMuted),
                 SizedBox(width: 6),
                 Text('Terkalibrasi',
-                    style: TextStyle(
-                        fontSize: 14, color: AppColors.textMuted)),
+                    style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
               ],
             ),
           ),
@@ -392,36 +447,16 @@ class _PageHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: _kBadgeBlue,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.auto_graph_rounded,
-                  size: 16, color: AppColors.primary),
-              SizedBox(width: 6),
-              Text('Kecerdasan Stok UMKM',
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        const Text('Analitik & Prediksi',
+        Text('Analitik & Prediksi',
             style: TextStyle(
-                fontSize: 30,
-                height: 1.15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark)),
-        const SizedBox(height: 4),
-        const Text('Proyeksi kebutuhan stok berbasis model time-series ARIMA',
-            style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
+                fontSize: 20,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimaryOf(context))),
+        const SizedBox(height: 2),
+        Text('Ketahanan stok dan proyeksi permintaan produk',
+            style: TextStyle(
+                fontSize: 13, color: AppColors.textSecondaryOf(context))),
       ],
     );
   }
@@ -435,23 +470,26 @@ class _ProductSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
+
     return SoftCard(
       onTap: onTap,
-      radius: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      radius: 8,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
-              color: AppColors.chip,
-              borderRadius: BorderRadius.circular(14),
+              color: AppColors.primaryTintOf(context),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.inventory_2_outlined,
-                color: AppColors.primary),
+            child: Icon(Icons.inventory_2_outlined, color: primary, size: 18),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,20 +497,225 @@ class _ProductSelector extends StatelessWidget {
                 Text(product.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 17,
+                    style: TextStyle(
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textDark)),
+                        color: textPrimary)),
                 const SizedBox(height: 2),
-                Text('SKU: ${product.stockCode} • ${product.category ?? "Umum"}',
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textMuted)),
+                Text(
+                    '${product.stockCode}  •  ${product.category ?? "Umum"}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: textMuted)),
               ],
             ),
           ),
-          const Icon(Icons.keyboard_arrow_down_rounded,
-              color: AppColors.textMuted),
+          const SizedBox(width: 8),
+          Icon(Icons.keyboard_arrow_down_rounded, color: textMuted, size: 20),
         ],
+      ),
+    );
+  }
+}
+
+class _ProductPickerSheet extends StatefulWidget {
+  final List<ProductOverview> products;
+  final int selectedIndex;
+
+  const _ProductPickerSheet({
+    required this.products,
+    required this.selectedIndex,
+  });
+
+  @override
+  State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
+}
+
+class _ProductPickerSheetState extends State<_ProductPickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final borderColor = AppColors.borderOf(context);
+
+    final q = _query.trim().toLowerCase();
+    final filtered = <({int index, ProductOverview product})>[];
+    for (var i = 0; i < widget.products.length; i++) {
+      final p = widget.products[i];
+      if (q.isEmpty ||
+          p.name.toLowerCase().contains(q) ||
+          p.stockCode.toLowerCase().contains(q)) {
+        filtered.add((index: i, product: p));
+      }
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          16 + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.72,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: borderColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Pilih Produk',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary)),
+                  ),
+                  Text('${filtered.length} produk',
+                      style: TextStyle(fontSize: 12, color: textMuted)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                style: TextStyle(fontSize: 13, color: textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'Cari nama atau SKU...',
+                  hintStyle: TextStyle(fontSize: 13, color: textMuted),
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 18, color: textMuted),
+                  filled: true,
+                  fillColor: secondaryBg,
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: filtered.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text('Produk tidak ditemukan.',
+                              style: TextStyle(fontSize: 13, color: textMuted)),
+                        ),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (ctx, idx) {
+                          final item = filtered[idx];
+                          final p = item.product;
+                          final selected = item.index == widget.selectedIndex;
+                          final isOut = p.currentStock <= 0;
+                          final isLow = !isOut &&
+                              p.currentStock <= p.reorderThreshold;
+
+                          return InkWell(
+                            onTap: () => Navigator.pop(context, item.index),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.primaryTintOf(context)
+                                    : secondaryBg,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: selected ? primary : borderColor,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${p.stockCode}  •  ${p.category ?? "Umum"}',
+                                          style: TextStyle(
+                                              fontSize: 12, color: textMuted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isOut
+                                          ? _kRedBg
+                                          : isLow
+                                              ? _kOrangeBg
+                                              : _kGreenBg,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${p.currentStock} ${p.unit}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isOut
+                                            ? _kRedText
+                                            : isLow
+                                                ? _kBrown
+                                                : _kGreen,
+                                      ),
+                                    ),
+                                  ),
+                                  if (selected) ...[
+                                    const SizedBox(width: 8),
+                                    Icon(Icons.check_circle_rounded,
+                                        size: 18, color: primary),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -487,8 +730,12 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final daysLeft = forecast?.daysUntilStockout ?? product.daysUntilStockout;
+    final daysLeft =
+        forecast != null ? forecast!.daysUntilStockout : product.daysUntilStockout;
     final p = _priority(daysLeft);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
 
     final String daysText;
     final String captionText;
@@ -499,68 +746,48 @@ class _StatusCard extends StatelessWidget {
       daysText = 'Hari ini';
       captionText = 'Stok habis';
     } else {
-      daysText = '$daysLeft Hari';
+      daysText = '$daysLeft hari';
       final out = DateTime.now().add(Duration(days: daysLeft));
       captionText = 'Prediksi: ${_fmt(out, year: true)}';
     }
 
     return SoftCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: p.fg, size: 26),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text('Status Ketahanan Stok',
-                    style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark)),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: p.bg,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(p.label,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: p.fg)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+          Text('Status Ketahanan Stok',
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary)),
+          const SizedBox(height: 10),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
                   child: _InfoBox(
-                    color: _kBox,
+                    color: secondaryBg,
                     caption: 'Stok saat ini',
                     value: '${product.currentStock}',
                     suffix: ' ${product.unit}',
-                    valueColor: AppColors.textDark,
-                    footer: 'Ambang batas: ${product.reorderThreshold} ${product.unit}',
-                    footerColor: AppColors.textMuted,
+                    valueColor: textPrimary,
+                    footer:
+                        'Ambang: ${product.reorderThreshold} ${product.unit}',
+                    footerColor: textMuted,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _InfoBox(
-                    color: p.bg.withAlpha(110),
-                    caption: captionText,
+                    color: secondaryBg,
+                    caption: 'Estimasi habis',
                     value: daysText,
-                    suffix: (daysLeft != null && daysLeft > 0) ? ' lagi' : '',
+                    suffix: '',
                     valueColor: p.fg,
-                    footer: daysLeft == null ? 'Tidak perlu restock' : 'Estimasi habis total',
-                    footerColor: p.fg,
-                    footerBold: true,
+                    footer: captionText,
+                    footerColor: textMuted,
                   ),
                 ),
               ],
@@ -585,45 +812,41 @@ class _InfoBox extends StatelessWidget {
     required this.valueColor,
     required this.footer,
     required this.footerColor,
-    this.footerBold = false,
-  });
+  }) : footerBold = false;
 
   @override
   Widget build(BuildContext context) {
+    final textMuted = AppColors.textSecondaryOf(context);
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(caption,
-              style:
-                  const TextStyle(fontSize: 13, color: AppColors.textMuted)),
-          const SizedBox(height: 6),
+          Text(caption, style: TextStyle(fontSize: 12, color: textMuted)),
+          const SizedBox(height: 2),
           Text.rich(
             TextSpan(
               children: [
                 TextSpan(
                     text: value,
                     style: TextStyle(
-                        fontSize: 26,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                         color: valueColor)),
                 TextSpan(
                     text: suffix,
-                    style: const TextStyle(
-                        fontSize: 14, color: AppColors.textMuted)),
+                    style: TextStyle(fontSize: 12, color: textMuted)),
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 2),
           Text(footer,
               style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: footerBold ? FontWeight.w600 : FontWeight.w400,
                   color: footerColor)),
         ],
@@ -649,15 +872,16 @@ class _SectionTitle extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title,
-                  style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimaryOf(context))),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
                 Text(subtitle!,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textMuted)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondaryOf(context))),
               ],
             ],
           ),
@@ -676,11 +900,14 @@ class _HorizonSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final muted = AppColors.textSecondaryOf(context);
+
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: AppColors.chip,
-        borderRadius: BorderRadius.circular(16),
+        color: secondaryBg,
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -689,20 +916,18 @@ class _HorizonSwitch extends StatelessWidget {
             GestureDetector(
               onTap: () => onChanged(h),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 160),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: h == value ? AppColors.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text('$h hr',
                     style: TextStyle(
-                        fontSize: 14,
-                        fontWeight:
-                            h == value ? FontWeight.w600 : FontWeight.w400,
-                        color:
-                            h == value ? Colors.white : AppColors.textMuted)),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: h == value ? Colors.white : muted)),
               ),
             ),
         ],
@@ -738,14 +963,16 @@ class _ChartCard extends StatelessWidget {
       );
     }
 
-    final hasForecast = forecast?.details != null && forecast!.details!.isNotEmpty;
+    final hasForecast =
+        forecast?.details != null && forecast!.details!.isNotEmpty;
 
     // Ambil prediksi sesuai horizon yang dipilih
     List<double> forecastValues = [];
     if (hasForecast) {
       final details = forecast!.details!;
       if (details.length >= horizon) {
-        forecastValues = details.take(horizon).map((e) => e.predictedQty).toList();
+        forecastValues =
+            details.take(horizon).map((e) => e.predictedQty).toList();
       } else {
         forecastValues = details.map((e) => e.predictedQty).toList();
         final lastVal = forecastValues.isNotEmpty ? forecastValues.last : 0.0;
@@ -765,24 +992,31 @@ class _ChartCard extends StatelessWidget {
     String d(int off) => _fmt(now.add(Duration(days: off)));
     final mid = (horizon / 2).round();
     final labels = [
-      _AxisLabel(-6, d(-6), AppColors.textMuted, FontWeight.w400),
-      const _AxisLabel(0, 'Hari ini', AppColors.textDark, FontWeight.w700),
-      _AxisLabel(mid, d(mid), AppColors.primary, FontWeight.w600),
-      _AxisLabel(horizon, d(horizon), AppColors.primary, FontWeight.w600),
+      _AxisLabel(
+          -6, d(-6), AppColors.textSecondaryOf(context), FontWeight.w400),
+      _AxisLabel(
+          0, 'Hari ini', AppColors.textPrimaryOf(context), FontWeight.w700),
+      _AxisLabel(mid, d(mid), AppColors.primaryOf(context), FontWeight.w600),
+      _AxisLabel(
+          horizon, d(horizon), AppColors.primaryOf(context), FontWeight.w600),
     ];
 
     return SoftCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const _LegendDot(color: AppColors.textMuted, text: 'Aktual (Penjualan)'),
+              _LegendDot(
+                  color: AppColors.textSecondaryOf(context),
+                  text: 'Aktual (Penjualan)'),
               _LegendDot(
                   color: hasForecast ? AppColors.primary : AppColors.hint,
-                  text: hasForecast ? 'Prediksi Permintaan' : 'Prediksi Belum Ada',
+                  text: hasForecast
+                      ? 'Prediksi Permintaan'
+                      : 'Prediksi Belum Ada',
                   bold: hasForecast),
             ],
           ),
@@ -811,8 +1045,8 @@ class _ChartCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: _kBox,
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.surfaceSecondaryOf(context),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: hasForecast
                 ? Text.rich(
@@ -822,7 +1056,8 @@ class _ChartCard extends StatelessWidget {
                       children: [
                         const TextSpan(text: 'Rata-rata permintaan '),
                         TextSpan(
-                          text: '${avg.toStringAsFixed(1)} ${product.unit}/hari',
+                          text:
+                              '${avg.toStringAsFixed(1)} ${product.unit}/hari',
                           style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               color: AppColors.textDark),
@@ -835,12 +1070,14 @@ class _ChartCard extends StatelessWidget {
                   )
                 : const Row(
                     children: [
-                      Icon(Icons.info_outline, size: 16, color: AppColors.textMuted),
+                      Icon(Icons.info_outline,
+                          size: 16, color: AppColors.textMuted),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Prediksi detail belum tersedia di database. Jalankan pipeline ML untuk memperbarui.',
-                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                          style: TextStyle(
+                              fontSize: 12.5, color: AppColors.textMuted),
                         ),
                       ),
                     ],
@@ -856,7 +1093,8 @@ class _LegendDot extends StatelessWidget {
   final Color color;
   final String text;
   final bool bold;
-  const _LegendDot({required this.color, required this.text, this.bold = false});
+  const _LegendDot(
+      {required this.color, required this.text, this.bold = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1023,8 +1261,8 @@ class _ChartPainter extends CustomPainter {
         ..close();
 
       canvas.save();
-      canvas.clipRect(Rect.fromLTRB(
-          tx - 1, 0, tx + (size.width - side - tx) * progress + 1, size.height));
+      canvas.clipRect(Rect.fromLTRB(tx - 1, 0,
+          tx + (size.width - side - tx) * progress + 1, size.height));
 
       final fillColor = isDashedForecast
           ? Colors.grey.withAlpha(20)
@@ -1058,8 +1296,7 @@ class _ChartPainter extends CustomPainter {
             pts[i],
             3.5,
             Paint()
-              ..color =
-                  isDashedForecast ? AppColors.hint : AppColors.primary);
+              ..color = isDashedForecast ? AppColors.hint : AppColors.primary);
       }
       canvas.restore();
 
@@ -1069,8 +1306,7 @@ class _ChartPainter extends CustomPainter {
             pts.last,
             4.5,
             Paint()
-              ..color =
-                  isDashedForecast ? AppColors.hint : AppColors.primary);
+              ..color = isDashedForecast ? AppColors.hint : AppColors.primary);
       }
       canvas.drawCircle(pts.first, 6.5, Paint()..color = Colors.white);
       canvas.drawCircle(pts.first, 4.5, Paint()..color = AppColors.textDark);
@@ -1109,7 +1345,8 @@ class _RecommendationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final daysLeft = forecast?.daysUntilStockout ?? product.daysUntilStockout;
+    final daysLeft =
+        forecast != null ? forecast!.daysUntilStockout : product.daysUntilStockout;
     const leadDays = 3;
 
     final bool isUrgent = (daysLeft != null && daysLeft <= leadDays) ||
@@ -1127,52 +1364,55 @@ class _RecommendationCard extends StatelessWidget {
           : 20,
     );
 
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
+
     return SoftCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: isUrgent ? _kOrangeBg : _kGreenBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   isUrgent
                       ? Icons.local_shipping_outlined
                       : Icons.check_circle_outline_rounded,
+                  size: 20,
                   color: isUrgent ? _kBrown : _kGreen,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(isUrgent ? 'TINDAKAN DISARANKAN' : 'KONDISI AMAN',
+                    Text(isUrgent ? 'PERLU RESTOCK' : 'KONDISI AMAN',
                         style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 1,
+                            fontSize: 11,
+                            letterSpacing: 0.8,
                             fontWeight: FontWeight.w700,
                             color: isUrgent ? _kBrown : _kGreen)),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     if (isUrgent)
                       Text.rich(
                         TextSpan(
-                          style: const TextStyle(
-                              fontSize: 15,
-                              height: 1.35,
-                              color: AppColors.textDark),
+                          style: TextStyle(
+                              fontSize: 14, height: 1.4, color: textPrimary),
                           children: [
                             const TextSpan(text: 'Disarankan restock '),
                             TextSpan(
                               text: '$restockQty ${product.unit}',
-                              style: const TextStyle(
-                                  color: AppColors.primary,
+                              style: TextStyle(
+                                  color: primary,
                                   fontWeight: FontWeight.w700),
                             ),
                             TextSpan(
@@ -1185,40 +1425,37 @@ class _RecommendationCard extends StatelessWidget {
                     else
                       Text(
                         daysLeft != null
-                            ? 'Stok diperkirakan cukup hingga $daysLeft hari ke depan. Belum perlu restock.'
-                            : 'Stok saat ini aman dan berada di atas ambang batas reorder.',
-                        style: const TextStyle(
-                            fontSize: 15,
-                            height: 1.35,
-                            color: AppColors.textDark),
+                            ? 'Stok diperkirakan cukup hingga $daysLeft hari ke depan.'
+                            : 'Stok saat ini aman dan berada di atas ambang batas.',
+                        style: TextStyle(
+                            fontSize: 14, height: 1.4, color: textPrimary),
                       ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) =>
-                      ProductDetailScreens(sku: product.stockCode),
+                  builder: (_) => ProductDetailScreens(sku: product.stockCode),
                 ),
               ),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 22),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
               label: const Text('Lihat Detail Produk'),
               iconAlignment: IconAlignment.end,
               style: FilledButton.styleFrom(
-                backgroundColor: isUrgent ? AppColors.primary : AppColors.chip,
-                foregroundColor: isUrgent ? Colors.white : AppColors.textDark,
+                backgroundColor: isUrgent ? primary : secondaryBg,
+                foregroundColor: isUrgent ? Colors.white : textPrimary,
                 elevation: 0,
-                minimumSize: const Size.fromHeight(50),
+                minimumSize: const Size.fromHeight(42),
                 textStyle:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(8)),
               ),
             ),
           ),
@@ -1268,9 +1505,11 @@ class _ModelCard extends StatelessWidget {
     }
 
     final algorithmName = model?.algorithm ?? _kDefaultAlgorithm;
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
 
     return SoftCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: Column(
         children: [
           Row(
@@ -1280,13 +1519,13 @@ class _ModelCard extends StatelessWidget {
                 value: maeText,
                 unit: unit,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _MetricBox(
                 label: 'RMSE',
                 value: rmseText,
                 unit: unit,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _MetricBox(
                 label: 'MAPE',
                 value: mapeText,
@@ -1295,36 +1534,26 @@ class _ModelCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.info_outline_rounded,
-                    size: 20, color: AppColors.textMuted),
-              ),
-              const SizedBox(width: 10),
+              Icon(Icons.info_outline_rounded, size: 16, color: textMuted),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text.rich(
                   TextSpan(
-                    style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 12, height: 1.4, color: textMuted),
                     children: [
-                      const TextSpan(
-                          text: 'Model prediksi deret waktu: '),
+                      const TextSpan(text: 'Model aktif: '),
                       TextSpan(
                         text: algorithmName,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textDark),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, color: textPrimary),
                       ),
                       TextSpan(
                         text: model != null
-                            ? ' (versi ${model.version}, terlatih).'
-                            : ' (menunggu sinkronisasi dari pipeline ML).',
+                            ? ' (v${model.version})'
+                            : ' (belum tersinkronisasi)',
                       ),
                     ],
                   ),
@@ -1340,46 +1569,49 @@ class _ModelCard extends StatelessWidget {
 
 class _MetricBox extends StatelessWidget {
   final String label, value, unit;
-  final Color valueColor;
+  final Color? valueColor;
   const _MetricBox({
     required this.label,
     required this.value,
     required this.unit,
-    this.valueColor = AppColors.textDark,
+    this.valueColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         decoration: BoxDecoration(
-          color: _kBox,
-          borderRadius: BorderRadius.circular(16),
+          color: secondaryBg,
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Column(
           children: [
             Text(label,
-                style: const TextStyle(
-                    fontSize: 12,
-                    letterSpacing: 1.2,
+                style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 0.8,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textMuted)),
-            const SizedBox(height: 6),
+                    color: textMuted)),
+            const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(value,
                   style: TextStyle(
-                      fontSize: 24,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: valueColor)),
+                      color: valueColor ?? textPrimary)),
             ),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(unit,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textMuted)),
+                  style: TextStyle(fontSize: 11, color: textMuted)),
             ),
           ],
         ),

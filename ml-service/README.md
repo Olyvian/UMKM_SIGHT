@@ -189,6 +189,33 @@ Lama proses ditentukan oleh **jumlah produk × panjang riwayat**, karena
 SARIMA dilatih terpisah untuk setiap produk (dua kali: sekali untuk evaluasi,
 sekali untuk ramalan akhir).
 
+### 4b. Menjalankan dengan Docker Compose
+
+`Dockerfile` dan `docker-compose.yml` sudah tersedia untuk menjalankan layanan
+prediksi tanpa memasang Python di host.
+
+```bash
+cd ml-service
+
+# (opsional) siapkan kredensial Supabase & secret admin
+cp .env.example .env    # lalu isi SUPABASE_URL, SUPABASE_SERVICE_KEY, ML_API_SECRET
+
+# build & jalankan (port 8000)
+docker compose up --build
+
+# cek status (harus "ok")
+curl http://localhost:8000/health
+```
+
+Catatan:
+
+- Folder `artifacts/` dan `data/` di-**mount** ke container, jadi model `.pkl`
+  dan dataset tetap tersimpan di host dan tidak hilang saat container dibuat
+  ulang. Tanpa `artifacts/` berisi model, `/predict` akan memakai jalur
+  `live_fit`/`dataset_refit` (atau `insufficient_data` bila data tidak ada).
+- `.env` **tidak** ikut masuk image (lihat `.dockerignore`).
+- Hentikan dengan `docker compose down`.
+
 ## 5. Hasil nyata pada dataset ini (20 produk)
 
 Ini hasil pengukuran, bukan perkiraan. Semua produk dijalankan dengan 5 model
@@ -369,6 +396,21 @@ Produk yang perlu segera di-restock:
 | BRS-5KG-04 (Beras 5 kg) | `will_run_out` | 29 | 3 hari |
 | SKM-KLG-09 (Susu Kental Manis) | `will_run_out` | 48 | 3 hari |
 | GLP-1KG-02 (Gula Pasir 1 kg) | `will_run_out` | 32 | 4 hari |
+
+### Metadata versi model
+
+Setiap model yang disimpan menulis dua berkas di `artifacts/`:
+
+- `product_<id>_model.pkl` — objek model siap inferensi (di-cache di memori).
+- `product_<id>_meta.json` — metadata versi: `model_name`, `trained_at`,
+  `data_last_date`, `pipeline_version`, dan `metrics` (MAE/RMSE/MAPE/WAPE).
+
+Metadata ini dapat dilihat lewat API:
+
+- `GET /health` → `pipeline_version`, jumlah model tersedia & ter-cache.
+- `GET /models` → daftar metadata semua model (tanpa memuat `.pkl`).
+- `POST /predict` → respons menyertakan `trained_at`, `data_last_date`, dan
+  `pipeline_version` dari model yang dipakai.
 
 ## 7. Model yang dipakai
 

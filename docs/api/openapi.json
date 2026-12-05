@@ -1,0 +1,824 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UMKM Sight ML Service API",
+    "description": "REST API Time Series Forecasting untuk peramalan permintaan harian dan estimasi waktu habis stok UMKM.",
+    "version": "1.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict": {
+      "post": {
+        "tags": [
+          "Forecasting"
+        ],
+        "summary": "Predict",
+        "operationId": "predict_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sync-store/{store_id}": {
+      "post": {
+        "tags": [
+          "Supabase Sync"
+        ],
+        "summary": "Sync Store",
+        "operationId": "sync_store_sync_store__store_id__post",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "X-Admin-Api-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SyncStoreRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStoreResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train": {
+      "post": {
+        "tags": [
+          "Admin Training"
+        ],
+        "summary": "Train",
+        "operationId": "train_train_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Api-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TrainRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "pipeline_version": {
+            "type": "string",
+            "title": "Pipeline Version"
+          },
+          "available_models_count": {
+            "type": "integer",
+            "title": "Available Models Count"
+          },
+          "cached_models_count": {
+            "type": "integer",
+            "title": "Cached Models Count"
+          },
+          "supabase_configured": {
+            "type": "boolean",
+            "title": "Supabase Configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "pipeline_version",
+          "available_models_count",
+          "cached_models_count",
+          "supabase_configured"
+        ],
+        "title": "HealthResponse"
+      },
+      "HistoryPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date",
+            "description": "Tanggal transaksi (YYYY-MM-DD)"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity",
+            "description": "Jumlah terjual pada tanggal tersebut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "quantity"
+        ],
+        "title": "HistoryPoint"
+      },
+      "PredictRequest": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id",
+            "description": "Kode SKU atau UUID produk"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id",
+            "description": "ID toko (opsional)"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Horizon Days",
+            "description": "Horizon prediksi (1-30 hari)",
+            "default": 7
+          },
+          "current_stock": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Current Stock",
+            "description": "Stok fisik saat ini",
+            "default": 0.0
+          },
+          "lead_time_days": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Lead Time Days",
+            "description": "Lama pengadaan barang (hari)",
+            "default": 3
+          },
+          "history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HistoryPoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History",
+            "description": "Riwayat penjualan harian opsional untuk inferensi/fit langsung"
+          },
+          "use_sarima": {
+            "type": "boolean",
+            "title": "Use Sarima",
+            "description": "Sertakan SARIMA/SARIMA-Trend saat melatih langsung dari history",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id"
+        ],
+        "title": "PredictRequest"
+      },
+      "PredictResponse": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "title": "Horizon Days"
+          },
+          "avg_daily_demand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Daily Demand"
+          },
+          "predictions": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionPoint"
+            },
+            "type": "array",
+            "title": "Predictions"
+          },
+          "stockout": {
+            "$ref": "#/components/schemas/StockoutResponse"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Metrics"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          },
+          "pipeline_version": {
+            "type": "string",
+            "title": "Pipeline Version"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "title": "Elapsed Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "status",
+          "message",
+          "source",
+          "horizon_days",
+          "stockout",
+          "pipeline_version",
+          "elapsed_ms"
+        ],
+        "title": "PredictResponse"
+      },
+      "PredictionPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "predicted_qty": {
+            "type": "number",
+            "title": "Predicted Qty"
+          },
+          "lower_bound": {
+            "type": "number",
+            "title": "Lower Bound"
+          },
+          "upper_bound": {
+            "type": "number",
+            "title": "Upper Bound"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "predicted_qty",
+          "lower_bound",
+          "upper_bound"
+        ],
+        "title": "PredictionPoint"
+      },
+      "StockoutResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "days_until_stockout": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Until Stockout"
+          },
+          "estimated_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Date"
+          },
+          "current_stock": {
+            "type": "number",
+            "title": "Current Stock"
+          },
+          "lead_time_days": {
+            "type": "integer",
+            "title": "Lead Time Days"
+          },
+          "should_alert": {
+            "type": "boolean",
+            "title": "Should Alert"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "days_until_stockout",
+          "estimated_date",
+          "current_stock",
+          "lead_time_days",
+          "should_alert",
+          "message"
+        ],
+        "title": "StockoutResponse"
+      },
+      "SyncStoreProductSummary": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "days_until_stockout": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Until Stockout"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_code",
+          "status",
+          "message"
+        ],
+        "title": "SyncStoreProductSummary"
+      },
+      "SyncStoreRequest": {
+        "properties": {
+          "horizon_days": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 7.0,
+            "title": "Horizon Days",
+            "default": 7
+          },
+          "lead_time_days": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Lead Time Days",
+            "default": 3
+          },
+          "use_sarima": {
+            "type": "boolean",
+            "title": "Use Sarima",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "SyncStoreRequest"
+      },
+      "SyncStoreResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "synced_count": {
+            "type": "integer",
+            "title": "Synced Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/SyncStoreProductSummary"
+            },
+            "type": "array",
+            "title": "Products"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "title": "Elapsed Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "synced_count",
+          "skipped_count",
+          "failed_count",
+          "products",
+          "elapsed_ms"
+        ],
+        "title": "SyncStoreResponse"
+      },
+      "TrainRequest": {
+        "properties": {
+          "data_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Path",
+            "description": "Path CSV/XLSX opsional; kosongkan untuk memakai dataset default"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 7.0,
+            "title": "Horizon Days",
+            "default": 7
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit",
+            "description": "Batasi jumlah produk yang dilatih"
+          },
+          "use_sarima": {
+            "type": "boolean",
+            "title": "Use Sarima",
+            "default": true
+          },
+          "activate_threshold_mape": {
+            "type": "number",
+            "title": "Activate Threshold Mape",
+            "description": "Ambang batas MAPE (%) maksimum agar model otomatis diaktifkan",
+            "default": 20.0
+          },
+          "force_activate": {
+            "type": "boolean",
+            "title": "Force Activate",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "TrainRequest"
+      },
+      "TrainResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "products_trained": {
+            "type": "integer",
+            "title": "Products Trained"
+          },
+          "avg_mape_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mape Pct"
+          },
+          "avg_mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mae"
+          },
+          "avg_rmse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rmse"
+          },
+          "activated_in_supabase": {
+            "type": "boolean",
+            "title": "Activated In Supabase"
+          },
+          "ml_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ml Model Id"
+          },
+          "pipeline_version": {
+            "type": "string",
+            "title": "Pipeline Version"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "title": "Elapsed Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "products_trained",
+          "avg_mape_pct",
+          "avg_mae",
+          "avg_rmse",
+          "activated_in_supabase",
+          "pipeline_version",
+          "elapsed_ms"
+        ],
+        "title": "TrainResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -23,19 +23,40 @@ void main() {
       sessionStorage: sessionStorage,
     );
 
-    await tester.pumpWidget(
-      RepositoryProvider.value(
-        value: authRepository,
-        child: BlocProvider(
-          create: (_) => AuthBloc(authRepository: authRepository),
-          child: const MaterialApp(home: LoginPage()),
-        ),
+    final loginApp = RepositoryProvider.value(
+      value: authRepository,
+      child: BlocProvider(
+        create: (_) => AuthBloc(authRepository: authRepository),
+        child: const MaterialApp(home: LoginPage()),
       ),
     );
 
-    expect(find.text('Selamat datang kembali'), findsOneWidget);
+    await tester.pumpWidget(loginApp);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selamat datang\nkembali'), findsOneWidget);
+    expect(find.text('Masuk dengan email'), findsOneWidget);
+    expect(find.text('Ingat saya'), findsOneWidget);
     expect(find.text('Masuk'), findsWidgets);
     expect(find.text('Daftar'), findsOneWidget);
     expect(find.text('Lupa kata sandi?'), findsOneWidget);
+
+    for (final size in [
+      const Size(390, 844),
+      const Size(768, 1024),
+      const Size(1280, 800),
+    ]) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(loginApp);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Selamat datang\nkembali'), findsOneWidget);
+      expect(find.text('Masuk dengan email'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
   });
 }

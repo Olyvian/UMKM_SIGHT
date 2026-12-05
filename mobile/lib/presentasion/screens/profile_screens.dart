@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
-
-import '../../core/theme/app_colors.dart';
-import '../widgets/app_shell.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/utils/validators.dart';
+import '../../core/theme/app_colors.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/widgets/profile_avatar.dart';
+import '../widgets/app_shell.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
 const _kRed = Color(0xFFB91C1C);
 const _kRedBg = Color(0xFFFEE2E2);
-const _kBadgeBg = Color(0xFFE0E7FF);
 const _kBox = Color(0xFFEFF2FB);
 const _kDivider = Color(0x12000000);
 const _kSwitchOff = Color(0xFFC7CAD9);
-
-String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty);
-  final letters = parts.take(2).map((e) => e[0].toUpperCase()).join();
-  return letters.isEmpty ? '?' : letters;
-}
 
 // =====================================================================
 class ProfileScreens extends StatefulWidget {
@@ -28,87 +27,277 @@ class ProfileScreens extends StatefulWidget {
 }
 
 class _ProfileScreensState extends State<ProfileScreens> {
-  String _name = 'Pemilik Toko';
-  String _email = '';
-  String _role = 'Owner';
-
-  String _storeName = 'Toko Saya';
-  String _category = 'Belum diisi';
-  String _address = 'Belum diisi';
+  static const _maxProfilePhotoBytes = 5 * 1024 * 1024;
 
   bool _lowStockAlert = true;
   bool _outOfStockAlert = true;
   bool _weeklyReport = false;
-  int _thresholdDays = 3; // kirim peringatan saat estimasi habis <= N hari
+  int _thresholdDays = 3;
 
-  String _passwordInfo = 'Terakhir diperbarui 30 hari lalu';
+  String _passwordInfo = 'Ubah kata sandi akun Anda';
+
+  int _activeItems = 0;
+  int _monthlyTransactions = 0;
+  String _joinedDate = '-';
+  bool _statsLoading = true;
+  bool _isSaving = false;
+  SharedPreferences? _prefs;
+  Uint8List? _avatarPreviewBytes;
+  bool _isPickingAvatar = false;
 
   @override
   void initState() {
     super.initState();
-    final user = context.read<AuthBloc>().state.user;
-    if (user == null) return;
-    _name = user.name;
-    _email = user.email;
-    _role = user.role == 'OWNER' ? 'Owner' : user.role;
-    final store = user.store;
-    if (store != null) {
-      _storeName = store.storeName;
-      final address = store.address;
-      if (address != null && address.trim().isNotEmpty) _address = address;
+    _loadFromAuth();
+    _loadStats();
+    _loadPasswordInfo();
+  }
+
+  void _loadFromAuth() {
+    final store = context.read<AuthBloc>().state.user?.store;
+    if (store == null) return;
+    final createdAt = store.createdAt;
+    if (createdAt != null) _joinedDate = _fmtJoined(createdAt);
+    _lowStockAlert = store.notifyLowStock;
+    _outOfStockAlert = store.notifyOutOfStock;
+    _weeklyReport = store.notifyWeeklyReport;
+    _thresholdDays = store.alertThresholdDays;
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final repo = context.read<AuthRepository>();
+      final stats = await repo.fetchProfileStats();
+      if (!mounted) return;
+      setState(() {
+        _activeItems = stats.activeItems;
+        _monthlyTransactions = stats.monthlyTransactions;
+        _statsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _statsLoading = false);
     }
   }
 
-  void _toast(String msg) {
+  Future<void> _loadPasswordInfo() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      final saved = _prefs!.getString('password_updated_info');
+      if (!mounted || saved == null || saved.isEmpty) return;
+      setState(() => _passwordInfo = saved);
+    } catch (_) {}
+  }
+
+  Future<void> _updateNotificationPrefs({
+    bool? lowStock,
+    bool? outOfStock,
+    bool? weeklyReport,
+    int? thresholdDays,
+  }) async {
+    final prevLow = _lowStockAlert;
+    final prevOut = _outOfStockAlert;
+    final prevWeekly = _weeklyReport;
+    final prevDays = _thresholdDays;
+
+    final nextLow = lowStock ?? prevLow;
+    final nextOut = outOfStock ?? prevOut;
+    final nextWeekly = weeklyReport ?? prevWeekly;
+    final nextDays = thresholdDays ?? prevDays;
+
+    setState(() {
+      _lowStockAlert = nextLow;
+      _outOfStockAlert = nextOut;
+      _weeklyReport = nextWeekly;
+      _thresholdDays = nextDays;
+    });
+
+    try {
+      final repo = context.read<AuthRepository>();
+      final updatedUser = await repo.updateNotificationPreferences(
+        notifyLowStock: nextLow,
+        notifyOutOfStock: nextOut,
+        notifyWeeklyReport: nextWeekly,
+        alertThresholdDays: nextDays,
+      );
+      if (!mounted) return;
+      context.read<AuthBloc>().add(AuthProfileUpdated(user: updatedUser));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lowStockAlert = prevLow;
+        _outOfStockAlert = prevOut;
+        _weeklyReport = prevWeekly;
+        _thresholdDays = prevDays;
+      });
+      _toast('$e', isError: true);
+    }
+  }
+
+  String _fmtJoined(DateTime d) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${months[d.month - 1]} ${d.year}';
+  }
+
+  void _toast(String msg, {bool isError = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? _kRed : null,
+      ));
   }
 
   Future<void> _editProfile() async {
+    final user = context.read<AuthBloc>().state.user;
+    final currentName = user?.name ?? '';
     final v = await _showFormSheet(
       context,
       title: 'Ubah Profil',
-      subtitle: 'Perbarui nama dan email akunmu.',
-      fields: [
-        _Field('Nama lengkap', initial: _name),
-        _Field('Email', initial: _email, keyboard: TextInputType.emailAddress),
-      ],
+      subtitle: 'Perbarui nama pengguna.',
+      fields: [_Field('Nama lengkap', initial: currentName)],
       validate: (v) {
         if (v[0].isEmpty) return 'Nama tidak boleh kosong';
-        if (!v[1].contains('@') || !v[1].contains('.')) {
-          return 'Format email tidak valid';
-        }
         return null;
       },
     );
-    if (v == null || !mounted) return;
-    setState(() {
-      _name = v[0];
-      _email = v[1];
-    });
-    _toast('Profil diperbarui');
+    if (v == null || !mounted || user == null) return;
+    if (_isSaving || v[0] == currentName) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      final res = await repo.updateProfile(name: v[0], email: user.email);
+      if (!mounted) return;
+      context.read<AuthBloc>().add(AuthProfileUpdated(user: res.user));
+      _toast(
+        res.emailConfirmationSent
+            ? 'Profil diperbarui. Cek email baru untuk konfirmasi perubahan email.'
+            : 'Profil berhasil diperbarui',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _editEmail() async {
+    final user = context.read<AuthBloc>().state.user;
+    if (user == null) return;
+    final v = await _showFormSheet(
+      context,
+      title: 'Ubah Email',
+      subtitle: 'Email lama tetap aktif sampai perubahan dikonfirmasi.',
+      fields: [
+        _Field(
+          'Email baru',
+          initial: user.pendingEmail ?? user.email,
+          keyboard: TextInputType.emailAddress,
+        ),
+      ],
+      validate: (values) => Validators.email(values[0]),
+    );
+    if (v == null || !mounted || v[0] == (user.pendingEmail ?? user.email)) {
+      return;
+    }
+    context.read<AuthBloc>().add(AuthEmailUpdateRequested(email: v[0]));
   }
 
   Future<void> _editStore() async {
+    final user = context.read<AuthBloc>().state.user;
+    final store = user?.store;
+    if (user == null || store == null) {
+      _toast('Informasi toko tidak tersedia.');
+      return;
+    }
     final v = await _showFormSheet(
       context,
       title: 'Ubah Informasi Toko',
       fields: [
-        _Field('Nama toko', initial: _storeName),
-        _Field('Kategori usaha', initial: _category),
-        _Field('Alamat operasional', initial: _address, maxLines: 3),
+        _Field('Nama toko', initial: store.storeName),
+        _Field('Kategori usaha', initial: store.category ?? ''),
+        _Field('Alamat operasional', initial: store.address ?? '', maxLines: 3),
+        _Field('Nomor telepon', initial: store.phone ?? ''),
       ],
-      validate: (v) =>
-          v.any((e) => e.isEmpty) ? 'Semua kolom wajib diisi' : null,
+      validate: (values) {
+        if (values[0].isEmpty) return 'Nama toko wajib diisi';
+        if (values[1].isEmpty) return 'Kategori usaha wajib diisi';
+        return null;
+      },
     );
     if (v == null || !mounted) return;
-    setState(() {
-      _storeName = v[0];
-      _category = v[1];
-      _address = v[2];
-    });
-    _toast('Informasi toko diperbarui');
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      final updatedStore = await repo.updateStore(
+        storeName: v[0],
+        category: v[1],
+        address: v[2],
+        phone: v[3],
+      );
+      if (!mounted) return;
+      context.read<AuthBloc>().add(
+            AuthProfileUpdated(user: user.copyWith(store: updatedStore)),
+          );
+      _toast('Informasi toko berhasil diperbarui');
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    setState(() => _isPickingAvatar = true);
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (image == null || !mounted) return;
+      final size = await image.length();
+      if (size == 0) {
+        _toast('File foto kosong.');
+        return;
+      }
+      if (size > _maxProfilePhotoBytes) {
+        _toast('Ukuran foto maksimal 5 MB.');
+        return;
+      }
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      setState(() => _avatarPreviewBytes = bytes);
+      context
+          .read<AuthBloc>()
+          .add(AuthProfilePhotoUpdateRequested(image: image));
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _toast('Pemilih berkas tidak dapat dibuka: '
+            '${error.message ?? error.code}');
+      }
+    } on Exception catch (error) {
+      if (mounted) _toast('Gagal membaca foto: $error');
+    } finally {
+      if (mounted) setState(() => _isPickingAvatar = false);
+    }
   }
 
   Future<void> _changePassword() async {
@@ -129,9 +318,27 @@ class _ProfileScreensState extends State<ProfileScreens> {
       },
     );
     if (v == null || !mounted) return;
-    // TODO: kirim ke API untuk mengganti kata sandi
-    setState(() => _passwordInfo = 'Baru saja diperbarui');
-    _toast('Kata sandi berhasil diubah');
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final repo = context.read<AuthRepository>();
+      await repo.changePassword(
+        currentPassword: v[0],
+        newPassword: v[1],
+      );
+      final now = DateTime.now();
+      final info = 'Diperbarui ${_fmtJoined(now)}';
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString('password_updated_info', info);
+      if (!mounted) return;
+      setState(() => _passwordInfo = info);
+      _toast('Kata sandi berhasil diubah');
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   Future<void> _logout() async {
@@ -139,7 +346,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         title: const Text('Keluar dari akun?',
             style: TextStyle(fontWeight: FontWeight.w700)),
         content: const Text(
@@ -164,29 +371,77 @@ class _ProfileScreensState extends State<ProfileScreens> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.select((AuthBloc bloc) => bloc.state);
+    final user = authState.user;
+    final store = user?.store;
+    final isUpdating =
+        authState.profileUpdateStatus == ProfileUpdateStatus.loading;
+    final isBusy = isUpdating || _isSaving;
+    final storeCategory = store?.category;
+    final storeAddress = store?.address?.trim();
+    final storePhone = store?.phone?.trim();
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.backgroundOf(context),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
             const _ProfileBar(),
+            if (isBusy) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: ListView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
-                  _ProfileCard(
-                    name: _name,
-                    email: _email,
-                    role: _role,
-                    onEdit: _editProfile,
+                  BlocListener<AuthBloc, AuthState>(
+                    listenWhen: (previous, current) =>
+                        previous.profileUpdateStatus !=
+                            current.profileUpdateStatus &&
+                        (current.profileUpdateStatus ==
+                                ProfileUpdateStatus.success ||
+                            current.profileUpdateStatus ==
+                                ProfileUpdateStatus.failure),
+                    listener: (context, state) {
+                      if (state.profileUpdateStatus ==
+                          ProfileUpdateStatus.success) {
+                        if (_avatarPreviewBytes != null) {
+                          setState(() => _avatarPreviewBytes = null);
+                        }
+                        _toast(state.profileUpdateMessage ??
+                            'Perubahan profil berhasil disimpan.');
+                      } else if (state.profileUpdateStatus ==
+                          ProfileUpdateStatus.failure) {
+                        if (_avatarPreviewBytes != null) {
+                          setState(() => _avatarPreviewBytes = null);
+                        }
+                        _toast(state.profileUpdateError ??
+                            'Gagal menyimpan perubahan profil.');
+                      }
+                    },
+                    child: _ProfileCard(
+                      name: user?.name ?? 'Pemilik Toko',
+                      email: user?.email ?? '',
+                      role: user?.role == 'OWNER' ? 'Owner' : user?.role ?? '',
+                      avatarUrl: user?.avatarUrl,
+                      avatarPreviewBytes: _avatarPreviewBytes,
+                      onEdit: isBusy ? null : _editProfile,
+                      onChangePhoto:
+                          isBusy || _isPickingAvatar ? null : _pickProfilePhoto,
+                      isPhotoBusy: _isPickingAvatar ||
+                          (isUpdating && _avatarPreviewBytes != null),
+                      isUpdating: isBusy,
+                      activeItems: _activeItems,
+                      monthlyTransactions: _monthlyTransactions,
+                      joinedDate: _joinedDate,
+                      statsLoading: _statsLoading,
+                    ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 16),
                   _SectionHeader(
                       title: 'Informasi Toko',
                       action: 'Ubah',
-                      onAction: _editStore),
+                      onAction: isBusy ? null : _editStore),
                   const SizedBox(height: 12),
                   SoftCard(
                     padding:
@@ -196,21 +451,33 @@ class _ProfileScreensState extends State<ProfileScreens> {
                         _InfoTile(
                             icon: Icons.storefront_outlined,
                             label: 'Nama Toko',
-                            value: _storeName),
+                            value: store?.storeName ?? 'Toko Saya'),
                         const _Divider(),
                         _InfoTile(
                             icon: Icons.category_outlined,
                             label: 'Kategori Usaha',
-                            value: _category),
+                            value: storeCategory == null ||
+                                    storeCategory.trim().isEmpty
+                                ? 'Belum diisi'
+                                : storeCategory),
                         const _Divider(),
                         _InfoTile(
                             icon: Icons.location_on_outlined,
                             label: 'Alamat Operasional',
-                            value: _address),
+                            value: storeAddress?.isNotEmpty == true
+                                ? storeAddress!
+                                : 'Belum diisi'),
+                        const _Divider(),
+                        _InfoTile(
+                            icon: Icons.phone_outlined,
+                            label: 'Nomor Telepon',
+                            value: storePhone?.isNotEmpty == true
+                                ? storePhone!
+                                : 'Belum diisi'),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 16),
                   const _SectionHeader(title: 'Preferensi Notifikasi'),
                   const SizedBox(height: 12),
                   SoftCard(
@@ -223,7 +490,8 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle:
                               'Notifikasi saat stok mendekati batas minimum',
                           value: _lowStockAlert,
-                          onChanged: (v) => setState(() => _lowStockAlert = v),
+                          onChanged: (v) =>
+                              _updateNotificationPrefs(lowStock: v),
                         ),
                         AnimatedSize(
                           duration: const Duration(milliseconds: 220),
@@ -232,8 +500,8 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           child: _lowStockAlert
                               ? _ThresholdPicker(
                                   value: _thresholdDays,
-                                  onChanged: (d) =>
-                                      setState(() => _thresholdDays = d),
+                                  onChanged: (d) => _updateNotificationPrefs(
+                                      thresholdDays: d),
                                 )
                               : const SizedBox(width: double.infinity),
                         ),
@@ -243,7 +511,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle: 'Notifikasi segera saat stok mencapai 0',
                           value: _outOfStockAlert,
                           onChanged: (v) =>
-                              setState(() => _outOfStockAlert = v),
+                              _updateNotificationPrefs(outOfStock: v),
                         ),
                         const _Divider(),
                         _SwitchTile(
@@ -251,26 +519,14 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           subtitle:
                               'Ringkasan kebutuhan barang setiap awal pekan',
                           value: _weeklyReport,
-                          onChanged: (v) => setState(() => _weeklyReport = v),
+                          onChanged: (v) =>
+                              _updateNotificationPrefs(weeklyReport: v),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 16),
                   const _SectionHeader(title: 'Keamanan Akun'),
-                  const SizedBox(height: 12),
-                  SoftCard(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                    child: _NavTile(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'Ubah Kata Sandi',
-                      subtitle: _passwordInfo,
-                      onTap: _changePassword,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const _SectionHeader(title: 'Lainnya'),
                   const SizedBox(height: 12),
                   SoftCard(
                     padding:
@@ -278,26 +534,28 @@ class _ProfileScreensState extends State<ProfileScreens> {
                     child: Column(
                       children: [
                         _NavTile(
-                          icon: Icons.help_outline_rounded,
-                          title: 'Bantuan & Dukungan',
-                          subtitle: 'Pertanyaan umum dan kontak tim',
-                          onTap: () => _toast('Halaman bantuan belum tersedia'),
+                          icon: Icons.email_outlined,
+                          title: 'Ubah Email',
+                          subtitle: user?.pendingEmail == null
+                              ? user?.email ?? ''
+                              : 'Menunggu konfirmasi: ${user!.pendingEmail}',
+                          onTap: isUpdating ? null : _editEmail,
                         ),
                         const _Divider(),
                         _NavTile(
-                          icon: Icons.info_outline_rounded,
-                          title: 'Tentang UMKM Sight',
-                          subtitle: 'Versi 1.0.0',
-                          onTap: () => _toast('UMKM Sight versi 1.0.0'),
+                          icon: Icons.lock_outline_rounded,
+                          title: 'Ubah Kata Sandi',
+                          subtitle: _passwordInfo,
+                          onTap: _changePassword,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   SoftCard(
                     onTap: _logout,
-                    radius: 20,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    radius: 6,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -305,17 +563,18 @@ class _ProfileScreensState extends State<ProfileScreens> {
                         SizedBox(width: 10),
                         Text('Keluar Akun',
                             style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: _kRed)),
                       ],
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Center(
+                  Center(
                     child: Text('UMKM Sight  ·  Versi 1.0.0',
                         style: TextStyle(
-                            fontSize: 13, color: AppColors.textMuted)),
+                            fontSize: 13,
+                            color: AppColors.textSecondaryOf(context))),
                   ),
                 ],
               ),
@@ -333,31 +592,41 @@ class _ProfileBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 10, 20, 10),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        boxShadow: [
-          BoxShadow(
-              color: AppColors.shadow, blurRadius: 10, offset: Offset(0, 2)),
-        ],
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        border: Border(
+          bottom: BorderSide(color: AppColors.borderOf(context), width: 1),
+        ),
       ),
       child: Row(
         children: [
           IconButton(
             onPressed: () => Navigator.maybePop(context),
-            icon: const Icon(Icons.arrow_back_rounded,
-                color: AppColors.textDark, size: 26),
+            icon: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 22),
           ),
           const SizedBox(width: 4),
-          const Expanded(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/images/logo.png',
+              width: 28,
+              height: 28,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: Text('Profil & Pengaturan',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark)),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary)),
           ),
         ],
       ),
@@ -368,41 +637,82 @@ class _ProfileBar extends StatelessWidget {
 // ---------- Kartu profil ----------
 class _ProfileCard extends StatelessWidget {
   final String name, email, role;
-  final VoidCallback onEdit;
+  final String? avatarUrl;
+  final Uint8List? avatarPreviewBytes;
+  final VoidCallback? onEdit;
+  final VoidCallback? onChangePhoto;
+  final bool isPhotoBusy, isUpdating;
+  final int activeItems;
+  final int monthlyTransactions;
+  final String joinedDate;
+  final bool statsLoading;
+
   const _ProfileCard({
     required this.name,
     required this.email,
     required this.role,
+    required this.avatarUrl,
+    required this.avatarPreviewBytes,
     required this.onEdit,
+    required this.onChangePhoto,
+    required this.isPhotoBusy,
+    required this.isUpdating,
+    required this.activeItems,
+    required this.monthlyTransactions,
+    required this.joinedDate,
+    required this.statsLoading,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+
     return SoftCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           Row(
             children: [
-              Container(
-                width: 68,
-                height: 68,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFE0E7FF), Color(0xFFC7D2FE)],
+              Stack(
+                alignment: Alignment.bottomRight,
+                children: [
+                  ProfileAvatar(
+                    name: name,
+                    imageUrl: avatarUrl,
+                    imageBytes: avatarPreviewBytes,
+                    size: 68,
                   ),
-                ),
-                child: Text(_initials(name),
-                    style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary)),
+                  Material(
+                    color: AppColors.primary,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: onChangePhoto,
+                      customBorder: const CircleBorder(),
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: isPhotoBusy
+                            ? const Padding(
+                                padding: EdgeInsets.all(7),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,67 +723,87 @@ class _ProfileCard extends StatelessWidget {
                       runSpacing: 4,
                       children: [
                         Text(name,
-                            style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textDark)),
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary)),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
+                              horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: _kBadgeBg,
-                            borderRadius: BorderRadius.circular(20),
+                            color: AppColors.primaryTintOf(context),
+                            borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(role,
-                              style: const TextStyle(
-                                  fontSize: 12,
+                              style: TextStyle(
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.primary)),
+                                  color: primary)),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14, color: AppColors.textMuted)),
+                        style: TextStyle(fontSize: 13, color: textMuted)),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Material(
-                color: AppColors.chip,
-                borderRadius: BorderRadius.circular(14),
+                color: secondaryBg,
+                borderRadius: BorderRadius.circular(6),
                 child: InkWell(
                   onTap: onEdit,
                   borderRadius: BorderRadius.circular(14),
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 46,
                     height: 46,
-                    child: Icon(Icons.edit_outlined,
-                        size: 22, color: AppColors.textMuted),
+                    child: isUpdating
+                        ? const Padding(
+                            padding: EdgeInsets.all(13),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.edit_outlined,
+                            size: 22,
+                            color: AppColors.textMuted,
+                          ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              color: _kBox,
-              borderRadius: BorderRadius.circular(16),
+              color: secondaryBg,
+              borderRadius: BorderRadius.circular(6),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Expanded(child: _MiniStat(value: '48', label: 'Item aktif')),
-                _VLine(),
                 Expanded(
-                    child: _MiniStat(value: '126', label: 'Transaksi/bulan')),
-                _VLine(),
+                  child: _MiniStat(
+                    value: statsLoading ? '...' : '$activeItems',
+                    label: 'Item aktif',
+                  ),
+                ),
+                const _VLine(),
                 Expanded(
-                    child: _MiniStat(value: 'Jan 2025', label: 'Bergabung')),
+                  child: _MiniStat(
+                    value: statsLoading ? '...' : '$monthlyTransactions',
+                    label: 'Transaksi/bln',
+                  ),
+                ),
+                const _VLine(),
+                Expanded(
+                  child: _MiniStat(
+                    value: joinedDate,
+                    label: 'Bergabung',
+                  ),
+                ),
               ],
             ),
           ),
@@ -576,7 +906,7 @@ class _IconBox extends StatelessWidget {
       height: 44,
       decoration: BoxDecoration(
         color: AppColors.chip,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Icon(icon, size: 22, color: AppColors.primary),
     );
@@ -626,7 +956,7 @@ class _InfoTile extends StatelessWidget {
 class _NavTile extends StatelessWidget {
   final IconData icon;
   final String title, subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _NavTile({
     required this.icon,
     required this.title,
@@ -638,7 +968,7 @@ class _NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
@@ -736,7 +1066,7 @@ class _ThresholdPicker extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: _kBox,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -756,7 +1086,7 @@ class _ThresholdPicker extends StatelessWidget {
                       decoration: BoxDecoration(
                         color:
                             d == value ? AppColors.primary : AppColors.surface,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text('$d hari',
                           style: TextStyle(
@@ -917,11 +1247,11 @@ class _FormSheetState extends State<_FormSheet> {
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 14),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(6),
                       borderSide: BorderSide.none,
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(6),
                       borderSide: const BorderSide(
                           color: AppColors.primary, width: 1.5),
                     ),
@@ -955,7 +1285,7 @@ class _FormSheetState extends State<_FormSheet> {
                   textStyle: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w600),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18)),
+                      borderRadius: BorderRadius.circular(6)),
                 ),
                 child: const Text('Simpan'),
               ),

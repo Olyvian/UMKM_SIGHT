@@ -2,28 +2,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../features/notifications/data/repositories/notification_repository.dart';
+import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/products/data/models/product_overview.dart';
-import '../../features/products/data/models/stock_movement_item.dart';
+import '../../features/products/data/models/stock_movement.dart';
 import '../../features/products/data/repositories/product_repository.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/sale_entry_sheet.dart';
 import '../widgets/stock_in_sheet.dart';
+import '../widgets/top_alert_banner.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
 const _kOutFg = Color(0xFFB91C1C);
-const _kOutBg = Color(0xFFFEE2E2);
 const _kInFg = Color(0xFF1D4ED8);
-const _kInBg = Color(0xFFDDE5FF);
-const _kChipActiveBg = Color(0xFFE0E7FF);
 const _kBox = Color(0xFFEFF2FB);
 
 // ---------- Helper tanggal ----------
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 const _weekdays = [
-  'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+  'Minggu',
 ];
 
 String _fmtDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
@@ -48,43 +64,25 @@ String _groupLabel(DateTime day) {
   return '${name.toUpperCase()}  ·  ${_fmtDate(day).toUpperCase()}';
 }
 
-enum TxType { keluar, masuk }
+// ---------- Jenis dan label mutasi ----------
+enum TxType { keluar, masuk, penyesuaian }
 
-class _Tx {
-  final String id, product, unit;
-  final int qty, stockBefore, stockAfter;
-  final DateTime dateTime;
-  final TxType type;
-  final String? note;
+TxType _txType(StockMovement movement) => switch (movement.type) {
+      StockMovementType.outgoing => TxType.keluar,
+      StockMovementType.incoming => TxType.masuk,
+      StockMovementType.adjustment => TxType.penyesuaian,
+    };
 
-  const _Tx({
-    required this.id,
-    required this.product,
-    required this.unit,
-    required this.type,
-    required this.qty,
-    required this.stockBefore,
-    required this.stockAfter,
-    required this.dateTime,
-    this.note,
-  });
+String _movementLabel(StockMovement movement) => switch (movement.type) {
+      StockMovementType.outgoing => 'Barang Keluar',
+      StockMovementType.incoming => 'Barang Masuk',
+      StockMovementType.adjustment => 'Penyesuaian',
+    };
 
-  factory _Tx.fromMovement(StockMovementItem item) {
-    return _Tx(
-      id: item.displayRef,
-      product: item.productName,
-      unit: item.unit,
-      type: item.isOut ? TxType.keluar : TxType.masuk,
-      qty: item.quantity,
-      stockBefore: item.stockBefore,
-      stockAfter: item.stockAfter,
-      dateTime: item.createdAt,
-      note: item.note,
-    );
-  }
-
-  bool get isOut => type == TxType.keluar;
-  int get daysAgo => _daysAgoFromToday(dateTime);
+String _movementSign(StockMovement movement) {
+  if (movement.type == StockMovementType.outgoing) return '-';
+  if (movement.type == StockMovementType.incoming) return '+';
+  return movement.stockAfter >= movement.stockBefore ? '+' : '-';
 }
 
 // =====================================================================
@@ -98,8 +96,8 @@ class TransactionScreens extends StatefulWidget {
 class _TransactionScreensState extends State<TransactionScreens> {
   final _searchCtrl = TextEditingController();
   late final ProductRepository _repository;
-  late Future<List<_Tx>> _txFuture;
-  List<_Tx>? _lastData;
+  late Future<List<StockMovement>> _txFuture;
+  List<StockMovement>? _lastData;
 
   TxType? _type; // null = semua
   bool _last30 = false;
@@ -112,11 +110,10 @@ class _TransactionScreensState extends State<TransactionScreens> {
     _txFuture = _load();
   }
 
-  Future<List<_Tx>> _load() async {
-    final items = await _repository.fetchStockMovements();
-    final mapped = items.map(_Tx.fromMovement).toList();
-    _lastData = mapped;
-    return mapped;
+  Future<List<StockMovement>> _load() async {
+    final movements = await _repository.fetchStockMovements();
+    _lastData = movements;
+    return movements;
   }
 
   void _reload() {
@@ -127,41 +124,50 @@ class _TransactionScreensState extends State<TransactionScreens> {
 
   Future<void> _refresh() async {
     final future = _load();
-    setState(() => _txFuture = future);
+    setState(() {
+      _txFuture = future;
+    });
     try {
       await future;
     } catch (_) {
-      // Galat ditampilkan oleh FutureBuilder.
+      // Error ditampilkan oleh FutureBuilder.
     }
   }
 
-  void _showMessage(String msg, {bool isError = false}) {
+  void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(msg),
-          backgroundColor: isError ? _kOutFg : null,
+          content: Text(message),
+          backgroundColor: isError ? AppColors.error : null,
         ),
       );
   }
 
-  String _errorText(Object error, String fallback) {
-    if (error is ProductFailure) return error.message;
-    return '$fallback $error';
-  }
+  String _errorText(Object error) =>
+      error is ProductFailure ? error.message : error.toString();
 
   Future<List<ProductOverview>> _loadActiveProducts() async {
     final products = await _repository.fetchProducts();
-    return products.where((p) => p.isActive).toList();
+    return products.where((product) => product.isActive).toList();
   }
 
   Future<void> _openSaleEntry() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final products = (await _loadActiveProducts())
+      final activeProducts = await _loadActiveProducts();
+      final products = activeProducts
           .where((p) => p.currentStock > 0)
+          .map(
+            (product) => SaleEntryProduct(
+              id: product.id,
+              name: product.name,
+              unit: product.unit,
+              availableStock: product.currentStock,
+            ),
+          )
           .toList();
       if (!mounted) return;
       if (products.isEmpty) {
@@ -172,23 +178,12 @@ class _TransactionScreensState extends State<TransactionScreens> {
         return;
       }
 
-      final result = await showSaleEntrySheet(
-        context,
-        products: [
-          for (final p in products)
-            SaleEntryProduct(
-              id: p.id,
-              name: p.name,
-              unit: p.unit,
-              availableStock: p.currentStock,
-            ),
-        ],
-      );
+      final result = await showSaleEntrySheet(context, products: products);
       if (result == null || !mounted) return;
-
       final productId = result.product.id;
       if (productId == null) {
-        _showMessage('Produk tidak dikenali. Muat ulang halaman.', isError: true);
+        _showMessage('Produk tidak dikenali. Muat ulang halaman.',
+            isError: true);
         return;
       }
 
@@ -198,16 +193,45 @@ class _TransactionScreensState extends State<TransactionScreens> {
         transactionDate: result.dateTime,
       );
       if (!mounted) return;
-
       _showMessage(
         'Penjualan ${result.quantity} ${result.product.unit} '
         '${result.product.name} tersimpan.',
       );
+
+      final soldProduct = activeProducts
+          .cast<ProductOverview?>()
+          .firstWhere((p) => p?.id == productId, orElse: () => null);
+      final remaining = (soldProduct?.currentStock ?? result.product.availableStock) - result.quantity;
+      final minStock = soldProduct?.reorderThreshold ?? 0;
+      final isLow = soldProduct == null ? false : (soldProduct.isMonitored && remaining <= minStock);
+      try {
+        await context.read<NotificationRepository>().fetchUnreadCount();
+      } catch (_) {}
+      if (isLow && mounted) {
+        await showLowStockTopBanner(
+          context,
+          productName: result.product.name,
+          remainingStock: remaining < 0 ? 0 : remaining,
+          unit: result.product.unit,
+          minStock: minStock,
+          onView: () {
+            if (!mounted) return;
+            Navigator.push(
+              context,
+              PageRouteBuilder(
+                pageBuilder: (_, __, ___) => const NotificationsPage(),
+                transitionDuration: Duration.zero,
+              ),
+            );
+          },
+        );
+      }
+
       _reload();
     } catch (error) {
       if (!mounted) return;
       _showMessage(
-        _errorText(error, 'Gagal mencatat penjualan:'),
+        'Gagal mencatat penjualan: ${_errorText(error)}',
         isError: true,
       );
     } finally {
@@ -229,31 +253,37 @@ class _TransactionScreensState extends State<TransactionScreens> {
         return;
       }
 
+      final suppliers = await _repository.fetchSuppliers();
+      if (!mounted) return;
       final result = await showStockInSheet(
         context,
+        suppliers: suppliers,
+        includePurchaseDetails: true,
         products: [
           for (final p in products)
             StockInProduct(
               id: p.id,
               name: p.name,
               unit: p.unit,
+              currentStock: p.currentStock,
             ),
         ],
       );
       if (result == null || !mounted) return;
-
       final productId = result.product.id;
       if (productId == null) {
-        _showMessage('Produk tidak dikenali. Muat ulang halaman.', isError: true);
+        _showMessage('Produk tidak dikenali. Muat ulang halaman.',
+            isError: true);
         return;
       }
 
       await _repository.recordStockIn(
         productId: productId,
         quantity: result.quantity,
+        note: result.note,
+        supplierId: result.supplierId,
       );
       if (!mounted) return;
-
       _showMessage(
         'Stok masuk ${result.quantity} ${result.product.unit} '
         '${result.product.name} tersimpan.',
@@ -262,7 +292,7 @@ class _TransactionScreensState extends State<TransactionScreens> {
     } catch (error) {
       if (!mounted) return;
       _showMessage(
-        _errorText(error, 'Gagal mencatat stok masuk:'),
+        'Gagal mencatat stok masuk: ${_errorText(error)}',
         isError: true,
       );
     } finally {
@@ -279,14 +309,14 @@ class _TransactionScreensState extends State<TransactionScreens> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.backgroundOf(context),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
             const AppTopBar(),
             Expanded(
-              child: FutureBuilder<List<_Tx>>(
+              child: FutureBuilder<List<StockMovement>>(
                 future: _txFuture,
                 initialData: _lastData,
                 builder: (context, snapshot) {
@@ -301,28 +331,35 @@ class _TransactionScreensState extends State<TransactionScreens> {
                     );
                   }
 
-                  final allTx = snapshot.data ?? const <_Tx>[];
+                  final allTx = snapshot.data ?? const <StockMovement>[];
                   final query = _searchCtrl.text.trim().toLowerCase();
 
                   final todayOut = allTx
-                      .where((t) => t.isOut && t.daysAgo == 0)
+                      .where((t) =>
+                          t.type == StockMovementType.outgoing &&
+                          _daysAgoFromToday(t.createdAt) == 0)
                       .length;
                   final weekIn = allTx
-                      .where((t) => !t.isOut && t.daysAgo >= 0 && t.daysAgo < 7)
+                      .where((t) =>
+                          t.type == StockMovementType.incoming &&
+                          _daysAgoFromToday(t.createdAt) >= 0 &&
+                          _daysAgoFromToday(t.createdAt) < 7)
                       .length;
 
                   final list = allTx
                       .where((t) =>
-                          (_type == null || t.type == _type) &&
-                          (!_last30 || (t.daysAgo >= 0 && t.daysAgo <= 30)) &&
-                          t.product.toLowerCase().contains(query))
+                          (_type == null || _txType(t) == _type) &&
+                          (!_last30 ||
+                              (_daysAgoFromToday(t.createdAt) >= 0 &&
+                                  _daysAgoFromToday(t.createdAt) <= 30)) &&
+                          t.productName.toLowerCase().contains(query))
                       .toList()
-                    ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+                    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
                   // Kelompokkan per hari kalender (urutan sudah menurun)
-                  final groups = <DateTime, List<_Tx>>{};
+                  final groups = <DateTime, List<StockMovement>>{};
                   for (final t in list) {
-                    final day = _dateOnly(t.dateTime);
+                    final day = _dateOnly(t.createdAt);
                     groups.putIfAbsent(day, () => []).add(t);
                   }
 
@@ -337,18 +374,19 @@ class _TransactionScreensState extends State<TransactionScreens> {
                       ),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                       children: [
                         _Header(
                           onExport: () =>
                               _showMessage('Ekspor riwayat belum tersedia'),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 12),
                         _ActionRow(
                           onSale: _openSaleEntry,
                           onStockIn: _openStockIn,
+                          busy: _busy,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -360,11 +398,12 @@ class _TransactionScreensState extends State<TransactionScreens> {
                                   unit: 'transaksi',
                                   caption: 'Total barang terjual',
                                   icon: Icons.north_east_rounded,
-                                  iconBg: _kOutBg,
-                                  iconFg: _kOutFg,
+                                  iconBg: AppColors.dangerBgOf(context),
+                                  iconFg: AppColors.dangerOf(context),
+                                  valueColor: AppColors.dangerOf(context),
                                 ),
                               ),
-                              const SizedBox(width: 14),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: _SummaryCard(
                                   label: 'Barang masuk minggu ini',
@@ -372,19 +411,20 @@ class _TransactionScreensState extends State<TransactionScreens> {
                                   unit: 'pengiriman',
                                   caption: 'Pasokan inventaris',
                                   icon: Icons.south_west_rounded,
-                                  iconBg: _kInBg,
-                                  iconFg: _kInFg,
+                                  iconBg: AppColors.successBgOf(context),
+                                  iconFg: AppColors.successOf(context),
+                                  valueColor: AppColors.successOf(context),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         _SearchField(
                           controller: _searchCtrl,
                           onChanged: (_) => setState(() {}),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _FilterRow(
                           type: _type,
                           last30: _last30,
@@ -437,32 +477,33 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Transaksi',
                   style: TextStyle(
-                      fontSize: 32,
-                      height: 1.15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
-              SizedBox(height: 2),
+                      fontSize: 20,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimaryOf(context))),
+              const SizedBox(height: 2),
               Text('Riwayat keluar masuk persediaan barang',
-                  style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
+                  style: TextStyle(
+                      fontSize: 14, color: AppColors.textSecondaryOf(context))),
             ],
           ),
         ),
         const SizedBox(width: 12),
         SoftCard(
           onTap: onExport,
-          radius: 16,
+          radius: 6,
           padding: EdgeInsets.zero,
-          child: const SizedBox(
-            width: 50,
-            height: 50,
+          child: SizedBox(
+            width: 36,
+            height: 36,
             child: Icon(Icons.file_download_outlined,
-                color: AppColors.textDark, size: 24),
+                color: AppColors.textPrimaryOf(context), size: 18),
           ),
         ),
       ],
@@ -473,7 +514,13 @@ class _Header extends StatelessWidget {
 // ---------- Tombol aksi ----------
 class _ActionRow extends StatelessWidget {
   final VoidCallback onSale, onStockIn;
-  const _ActionRow({required this.onSale, required this.onStockIn});
+  final bool busy;
+
+  const _ActionRow({
+    required this.onSale,
+    required this.onStockIn,
+    required this.busy,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -481,51 +528,67 @@ class _ActionRow extends StatelessWidget {
       children: [
         Expanded(
           child: SoftCard(
-            onTap: onSale,
-            radius: 20,
+            onTap: busy ? null : onSale,
+            radius: 6,
             padding: const EdgeInsets.symmetric(vertical: 17),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.receipt_long_outlined,
-                    size: 22, color: AppColors.textDark),
-                SizedBox(width: 8),
-                Flexible(
+                Icon(
+                  busy
+                      ? Icons.hourglass_top_rounded
+                      : Icons.receipt_long_outlined,
+                  size: 22,
+                  color: AppColors.textDark,
+                ),
+                const SizedBox(width: 8),
+                const Flexible(
                   child: FittedBox(
-                    child: Text('Catat Penjualan',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textDark)),
+                    child: Text(
+                      'Catat Penjualan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 8),
         Expanded(
           child: Material(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(20),
+            color: busy ? AppColors.hint : AppColors.primary,
+            borderRadius: BorderRadius.circular(6),
             child: InkWell(
-              onTap: onStockIn,
-              borderRadius: BorderRadius.circular(20),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 17),
+              onTap: busy ? null : onStockIn,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 17),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.add_circle_outline_rounded,
-                        size: 22, color: Colors.white),
-                    SizedBox(width: 8),
-                    Flexible(
+                    Icon(
+                      busy
+                          ? Icons.hourglass_top_rounded
+                          : Icons.add_circle_outline_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 8),
+                    const Flexible(
                       child: FittedBox(
-                        child: Text('Stok Masuk',
-                            style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white)),
+                        child: Text(
+                          'Stok Masuk',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -543,7 +606,7 @@ class _ActionRow extends StatelessWidget {
 class _SummaryCard extends StatelessWidget {
   final String label, value, unit, caption;
   final IconData icon;
-  final Color iconBg, iconFg;
+  final Color iconBg, iconFg, valueColor;
 
   const _SummaryCard({
     required this.label,
@@ -553,12 +616,16 @@ class _SummaryCard extends StatelessWidget {
     required this.icon,
     required this.iconBg,
     required this.iconFg,
+    required this.valueColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textMuted = AppColors.textSecondaryOf(context);
+    final hint = AppColors.textHintOf(context);
+
     return SoftCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -567,45 +634,31 @@ class _SummaryCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(label,
-                    style: const TextStyle(
-                        fontSize: 14, height: 1.3, color: AppColors.textMuted)),
+                    style:
+                        TextStyle(fontSize: 12, height: 1.3, color: textMuted)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Container(
-                width: 34,
-                height: 34,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: iconBg,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                child: Icon(icon, size: 18, color: iconFg),
+                child: Icon(icon, size: 15, color: iconFg),
               ),
             ],
           ),
           const Spacer(),
-          const SizedBox(height: 12),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                    text: value,
-                    style: const TextStyle(
-                        fontSize: 36,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark)),
-                TextSpan(
-                    text: ' $unit',
-                    style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(caption,
-              style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+          const SizedBox(height: 8),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 20,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: valueColor)),
+          const SizedBox(height: 2),
+          Text(caption, style: TextStyle(fontSize: 12, color: hint)),
         ],
       ),
     );
@@ -622,36 +675,35 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-              color: AppColors.shadow, blurRadius: 14, offset: Offset(0, 4)),
-        ],
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.borderOf(context), width: 1),
       ),
       child: TextField(
         controller: controller,
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
-        cursorColor: AppColors.primary,
-        style: const TextStyle(fontSize: 17, color: AppColors.textDark),
+        cursorColor: AppColors.primaryOf(context),
+        style: TextStyle(fontSize: 14, color: AppColors.textPrimaryOf(context)),
         decoration: InputDecoration(
           hintText: 'Cari riwayat transaksi...',
-          hintStyle: const TextStyle(fontSize: 17, color: AppColors.hint),
-          prefixIcon: const Icon(Icons.search_rounded,
-              color: AppColors.textMuted, size: 26),
+          hintStyle:
+              TextStyle(fontSize: 14, color: AppColors.textHintOf(context)),
+          prefixIcon: Icon(Icons.search_rounded,
+              color: AppColors.textSecondaryOf(context), size: 18),
           suffixIcon: controller.text.isEmpty
               ? null
               : IconButton(
-                  icon: const Icon(Icons.close_rounded,
-                      color: AppColors.textMuted, size: 22),
+                  icon: Icon(Icons.close_rounded,
+                      color: AppColors.textSecondaryOf(context), size: 18),
                   onPressed: () {
                     controller.clear();
                     onChanged('');
                   },
                 ),
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 18),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 11),
         ),
       ),
     );
@@ -680,7 +732,8 @@ class _FilterRow extends StatelessWidget {
       clipBehavior: Clip.none,
       child: Row(
         children: [
-          _Chip(label: 'Semua', active: type == null, onTap: () => onType(null)),
+          _Chip(
+              label: 'Semua', active: type == null, onTap: () => onType(null)),
           const SizedBox(width: 10),
           _Chip(
               label: 'Barang keluar',
@@ -691,6 +744,11 @@ class _FilterRow extends StatelessWidget {
               label: 'Barang masuk',
               active: type == TxType.masuk,
               onTap: () => onType(TxType.masuk)),
+          const SizedBox(width: 10),
+          _Chip(
+              label: 'Penyesuaian',
+              active: type == TxType.penyesuaian,
+              onTap: () => onType(TxType.penyesuaian)),
           const SizedBox(width: 10),
           _Chip(
               label: '30 hari terakhir',
@@ -717,35 +775,34 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = active ? AppColors.primary : AppColors.textMuted;
+    final bg = active
+        ? AppColors.primaryTintOf(context)
+        : AppColors.surfaceSecondaryOf(context);
+    final fg = active
+        ? AppColors.primaryOf(context)
+        : AppColors.textSecondaryOf(context);
+
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? _kChipActiveBg : AppColors.surface,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: active
-              ? null
-              : const [
-                  BoxShadow(
-                      color: AppColors.shadow,
-                      blurRadius: 8,
-                      offset: Offset(0, 2)),
-                ],
+          color: bg,
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 16, color: fg),
-              const SizedBox(width: 6),
+              Icon(icon, size: 14, color: fg),
+              const SizedBox(width: 5),
             ],
             Text(label,
                 style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.2,
                     color: fg)),
           ],
         ),
@@ -762,20 +819,21 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = AppColors.textSecondaryOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
           Expanded(
             child: Text(label,
-                style: const TextStyle(
-                    fontSize: 13,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMuted)),
+                style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w600,
+                    color: muted)),
           ),
           Text('$count aktivitas',
-              style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+              style: TextStyle(fontSize: 12, color: muted)),
         ],
       ),
     );
@@ -784,13 +842,32 @@ class _GroupHeader extends StatelessWidget {
 
 // ---------- Kartu transaksi ----------
 class _TxCard extends StatelessWidget {
-  final _Tx tx;
+  final StockMovement tx;
   final VoidCallback onTap;
   const _TxCard({required this.tx, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final fg = tx.isOut ? _kOutFg : _kInFg;
+    final isOut = tx.type == StockMovementType.outgoing;
+    final isIn = tx.type == StockMovementType.incoming;
+    final fg = isOut
+        ? AppColors.dangerOf(context)
+        : isIn
+            ? AppColors.successOf(context)
+            : AppColors.textSecondaryOf(context);
+    final iconBg = isOut
+        ? AppColors.dangerBgOf(context)
+        : isIn
+            ? AppColors.successBgOf(context)
+            : AppColors.surfaceSecondaryOf(context);
+    final icon = isOut
+        ? Icons.north_east_rounded
+        : isIn
+            ? Icons.south_west_rounded
+            : Icons.sync_alt_rounded;
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final chipBg = AppColors.surfaceSecondaryOf(context);
     final soldOut = tx.stockAfter == 0;
 
     return SoftCard(
@@ -799,18 +876,15 @@ class _TxCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 52,
-            height: 52,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: tx.isOut ? AppColors.chip : _kInBg,
-              borderRadius: BorderRadius.circular(16),
+              color: iconBg,
+              borderRadius: BorderRadius.circular(6),
             ),
-            child: Icon(
-              tx.isOut ? Icons.north_east_rounded : Icons.south_west_rounded,
-              color: fg,
-            ),
+            child: Icon(icon, color: fg),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -819,56 +893,52 @@ class _TxCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Text(tx.product,
+                      child: Text(tx.productName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textDark)),
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: textPrimary)),
                     ),
                     const SizedBox(width: 8),
-                    Text('${tx.isOut ? '-' : '+'}${tx.qty} ${tx.unit}',
+                    Text('${_movementSign(tx)}${tx.quantity} ${tx.unit}',
                         style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                             color: fg)),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 3),
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: tx.isOut ? AppColors.chip : _kInBg,
-                        borderRadius: BorderRadius.circular(8),
+                        color: isOut ? chipBg : iconBg,
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Text(
-                          tx.isOut ? 'Barang Keluar' : 'Barang Masuk',
+                      child: Text(_movementLabel(tx),
                           style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: tx.isOut
-                                  ? const Color(0xFF334155)
-                                  : _kInFg)),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: fg)),
                     ),
-                    const SizedBox(width: 10),
-                    Text(_fmtTime(tx.dateTime),
-                        style: const TextStyle(
-                            fontSize: 14, color: AppColors.textMuted)),
+                    const SizedBox(width: 8),
+                    Text(_fmtTime(tx.createdAt),
+                        style: TextStyle(fontSize: 12, color: textMuted)),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 if (soldOut)
                   Row(
                     children: [
                       Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                            color: _kOutFg, shape: BoxShape.circle),
+                        width: 6,
+                        height: 6,
+                        decoration:
+                            BoxDecoration(color: fg, shape: BoxShape.circle),
                       ),
                       const SizedBox(width: 6),
                       Text('Sisa stok: 0 ${tx.unit} (Habis)',
@@ -902,7 +972,8 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 40),
       child: Column(
         children: [
-          const Icon(Icons.receipt_long_outlined, size: 44, color: AppColors.hint),
+          const Icon(Icons.receipt_long_outlined,
+              size: 44, color: AppColors.hint),
           const SizedBox(height: 10),
           Text(message,
               style: const TextStyle(fontSize: 16, color: AppColors.textMuted)),
@@ -913,40 +984,49 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _LoadError extends StatelessWidget {
+  const _LoadError({required this.message, required this.onRetry});
+
   final String message;
   final VoidCallback onRetry;
-  const _LoadError({required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, size: 44, color: _kOutFg),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: onRetry,
-              child: const Text('Coba Lagi'),
-            ),
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_outlined,
+              size: 40, color: AppColors.error),
+          const SizedBox(height: 10),
+          Text(
+            'Riwayat transaksi gagal dimuat.\n$message',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Coba lagi'),
+          ),
+        ],
       ),
     );
   }
 }
 
 // ---------- Detail transaksi (bottom sheet) ----------
-void _showDetail(BuildContext context, _Tx tx) {
-  final fg = tx.isOut ? _kOutFg : _kInFg;
+void _showDetail(BuildContext context, StockMovement tx) {
+  final fg = switch (tx.type) {
+    StockMovementType.outgoing => _kOutFg,
+    StockMovementType.incoming => _kInFg,
+    StockMovementType.adjustment => AppColors.textMuted,
+  };
+  final movementLabel = switch (tx.type) {
+    StockMovementType.outgoing => 'Barang keluar',
+    StockMovementType.incoming => 'Barang masuk',
+    StockMovementType.adjustment => 'Penyesuaian stok',
+  };
 
   showModalBottomSheet<void>(
     context: context,
@@ -972,13 +1052,13 @@ void _showDetail(BuildContext context, _Tx tx) {
               ),
             ),
             const SizedBox(height: 16),
-            Text(tx.product,
+            Text(tx.productName,
                 style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textDark)),
             const SizedBox(height: 4),
-            Text('${tx.isOut ? '-' : '+'}${tx.qty} ${tx.unit}',
+            Text('${_movementSign(tx)}${tx.quantity} ${tx.unit}',
                 style: TextStyle(
                     fontSize: 30, fontWeight: FontWeight.w700, color: fg)),
             const SizedBox(height: 16),
@@ -986,24 +1066,28 @@ void _showDetail(BuildContext context, _Tx tx) {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: _kBox,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Column(
                 children: [
-                  _DetailRow(
-                      label: 'Jenis',
-                      value: tx.isOut ? 'Barang keluar' : 'Barang masuk'),
+                  _DetailRow(label: 'Jenis', value: movementLabel),
                   _DetailRow(
                       label: 'Waktu',
-                      value:
-                          '${_fmtDate(tx.dateTime)}, ${_fmtTime(tx.dateTime)}'),
+                      value: '${_fmtDate(tx.createdAt)}, '
+                          '${_fmtTime(tx.createdAt)}'),
                   _DetailRow(
                       label: 'Stok sebelum',
                       value: '${tx.stockBefore} ${tx.unit}'),
                   _DetailRow(
                       label: 'Stok sesudah',
                       value: '${tx.stockAfter} ${tx.unit}'),
-                  _DetailRow(label: 'No. transaksi', value: tx.id, last: true),
+                  _DetailRow(
+                    label: tx.invoiceNo == null ? 'ID mutasi' : 'No. transaksi',
+                    value: tx.invoiceNo ?? tx.id,
+                    last: tx.note == null || tx.note!.trim().isEmpty,
+                  ),
+                  if (tx.note != null && tx.note!.trim().isNotEmpty)
+                    _DetailRow(label: 'Catatan', value: tx.note!, last: true),
                 ],
               ),
             ),
@@ -1017,7 +1101,8 @@ void _showDetail(BuildContext context, _Tx tx) {
 class _DetailRow extends StatelessWidget {
   final String label, value;
   final bool last;
-  const _DetailRow({required this.label, required this.value, this.last = false});
+  const _DetailRow(
+      {required this.label, required this.value, this.last = false});
 
   @override
   Widget build(BuildContext context) {
