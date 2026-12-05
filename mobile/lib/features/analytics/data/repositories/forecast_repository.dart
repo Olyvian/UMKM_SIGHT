@@ -35,6 +35,9 @@ class ForecastRepository {
 
   final SupabaseClient _client;
   final http.Client _httpClient;
+  final Map<String, Forecast> _liveCache = {};
+
+  void clearLiveCache() => _liveCache.clear();
 
   // -------------------------------------------------------------------------
   // Query utama
@@ -52,6 +55,11 @@ class ForecastRepository {
     String productId, {
     int? horizonDays,
   }) async {
+    if (horizonDays != null) {
+      final cached = _liveCache['$productId-$horizonDays'];
+      if (cached != null) return cached;
+    }
+
     const columns =
         'id, product_id, horizon_days, days_until_stockout, '
         'avg_daily_demand, generated_at, '
@@ -258,7 +266,9 @@ class ForecastRepository {
         );
       }
 
-      return _mapPredictResponse(productId: productId, data: data);
+      final forecast = _mapPredictResponse(productId: productId, data: data);
+      _liveCache['$productId-$horizonDays'] = forecast;
+      return forecast;
     } on ForecastFailure {
       rethrow;
     } on TimeoutException {
@@ -328,6 +338,10 @@ class ForecastRepository {
 
     final stockout = data['stockout'] as Map<String, dynamic>? ?? const {};
     final metrics = data['metrics'] as Map<String, dynamic>? ?? const {};
+    final rawMape = (metrics['mape'] as num?)?.toDouble();
+    final mapePercent = rawMape == null
+        ? null
+        : (rawMape <= 1.0 ? rawMape * 100.0 : rawMape);
     final modelName = data['model'] as String?;
     final trainedAtRaw = data['trained_at'] as String?;
     final pipelineVersion = data['pipeline_version'] as String? ?? 'live';
@@ -346,7 +360,7 @@ class ForecastRepository {
               name: modelName,
               version: pipelineVersion,
               algorithm: modelName,
-              mape: (metrics['mape'] as num?)?.toDouble(),
+              mape: mapePercent,
               rmse: (metrics['rmse'] as num?)?.toDouble(),
               mae: (metrics['mae'] as num?)?.toDouble(),
               trainedAt: trainedAtRaw == null

@@ -569,7 +569,21 @@ class _ActionButtonsState extends State<_ActionButtons> {
               shape: shape,
               elevation: 0,
             ),
-            child: const FittedBox(child: Text('Catat Penjualan')),
+            child: FittedBox(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _busy
+                        ? Icons.hourglass_top_rounded
+                        : Icons.receipt_long_outlined,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  const Text('Catat Penjualan'),
+                ],
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -587,7 +601,21 @@ class _ActionButtonsState extends State<_ActionButtons> {
               shape: shape,
               elevation: 0,
             ),
-            child: const FittedBox(child: Text('+ Stok Masuk')),
+            child: FittedBox(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _busy
+                        ? Icons.hourglass_top_rounded
+                        : Icons.add_circle_outline_rounded,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  const Text('Stok Masuk'),
+                ],
+              ),
+            ),
           ),
         ),
       ],

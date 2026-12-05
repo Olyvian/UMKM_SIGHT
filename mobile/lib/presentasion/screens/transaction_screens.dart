@@ -157,7 +157,8 @@ class _TransactionScreensState extends State<TransactionScreens> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final products = (await _loadActiveProducts())
+      final activeProducts = await _loadActiveProducts();
+      final products = activeProducts
           .where((p) => p.currentStock > 0)
           .map(
             (product) => SaleEntryProduct(
@@ -197,7 +198,9 @@ class _TransactionScreensState extends State<TransactionScreens> {
         '${result.product.name} tersimpan.',
       );
 
-      final soldProduct = products.where((p) => p.id == productId).cast<ProductOverview?>().firstWhere((_) => true, orElse: () => null);
+      final soldProduct = activeProducts
+          .cast<ProductOverview?>()
+          .firstWhere((p) => p?.id == productId, orElse: () => null);
       final remaining = (soldProduct?.currentStock ?? result.product.availableStock) - result.quantity;
       final minStock = soldProduct?.reorderThreshold ?? 0;
       final isLow = soldProduct == null ? false : (soldProduct.isMonitored && remaining <= minStock);

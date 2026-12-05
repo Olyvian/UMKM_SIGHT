@@ -87,7 +87,8 @@ class _ProductDetailData {
   String get unit => product.unit;
   int get stock => product.currentStock;
   int get threshold => product.reorderThreshold;
-  int? get daysLeft => forecast?.daysUntilStockout ?? product.daysUntilStockout;
+  int? get daysLeft =>
+      forecast != null ? forecast!.daysUntilStockout : product.daysUntilStockout;
   double get rate => forecast?.avgDailyDemand ?? 0.0;
   int get leadDays => 3;
 
@@ -228,60 +229,14 @@ class _ProductDetailScreensState extends State<ProductDetailScreens> {
     if (_products.isEmpty) return;
     final picked = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceOf(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.hint,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Pilih produk',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _products.length,
-                  itemBuilder: (_, i) {
-                    final p = _products[i];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(p.name,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textDark)),
-                      subtitle: Text(
-                          'SKU: ${p.stockCode} • Stok: ${p.currentStock} ${p.unit}'),
-                      trailing: p.stockCode == _sku
-                          ? const Icon(Icons.check_circle_rounded,
-                              color: AppColors.primary)
-                          : null,
-                      onTap: () => Navigator.pop(context, p.stockCode),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => _DetailProductPickerSheet(
+        products: _products,
+        selectedSku: _sku,
       ),
     );
     if (picked != null && picked != _sku) {
@@ -610,22 +565,22 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: Text(title,
-                style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark)),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary)),
           ),
           if (trailing != null)
-            Text(trailing!,
-                style:
-                    const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+            Text(trailing!, style: TextStyle(fontSize: 12, color: textMuted)),
         ],
       ),
     );
@@ -643,6 +598,8 @@ class _SummaryCard extends StatelessWidget {
     final divisor = d.threshold > 0 ? d.threshold * 2 : 20;
     final ratio = (d.stock / divisor).clamp(0.0, 1.0);
     final barColor = d.status == DetailStatus.aman ? _kGreen : s.fg;
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
 
     return SoftCard(
       padding: const EdgeInsets.all(12),
@@ -654,32 +611,31 @@ class _SummaryCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(d.name,
-                    style: const TextStyle(
-                        fontSize: 18,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark)),
+                    style: TextStyle(
+                        fontSize: 16,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary)),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: s.bg,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(s.label,
                     style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: s.fg)),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text('SKU: ${d.sku}  •  Kategori: ${d.category}',
-              style: const TextStyle(
-                  fontSize: 14, height: 1.3, color: AppColors.textMuted)),
+          const SizedBox(height: 4),
+          Text('${d.sku}  •  ${d.category}',
+              style: TextStyle(fontSize: 12, color: textMuted)),
           const SizedBox(height: 12),
           const Text('Sisa Stok Saat Ini',
               style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
@@ -766,18 +722,20 @@ class _ForecastInfo extends StatelessWidget {
               children: [
                 Text(title,
                     style: TextStyle(
-                        fontSize: 17,
-                        height: 1.25,
-                        fontWeight: FontWeight.w700,
-                        color: isUrgent ? _kRedText : AppColors.textDark)),
+                        fontSize: 15,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        color: isUrgent
+                            ? _kRedText
+                            : AppColors.textPrimaryOf(context))),
                 const SizedBox(height: 4),
                 Text(
                     'Estimasi stok habis pada $dateText. '
                     'Lakukan restock sebelum stok kosong.',
-                    style: const TextStyle(
-                        fontSize: 14,
+                    style: TextStyle(
+                        fontSize: 13,
                         height: 1.35,
-                        color: AppColors.textMuted)),
+                        color: AppColors.textSecondaryOf(context))),
               ],
             ),
           ),
@@ -1314,13 +1272,212 @@ class _MoveRow extends StatelessWidget {
               const Text('Sisa',
                   style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
               Text('${move.stockAfter} $unit',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
+                      color: AppColors.textPrimaryOf(context))),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DetailProductPickerSheet extends StatefulWidget {
+  final List<ProductOverview> products;
+  final String selectedSku;
+
+  const _DetailProductPickerSheet({
+    required this.products,
+    required this.selectedSku,
+  });
+
+  @override
+  State<_DetailProductPickerSheet> createState() =>
+      _DetailProductPickerSheetState();
+}
+
+class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final borderColor = AppColors.borderOf(context);
+
+    final q = _query.trim().toLowerCase();
+    final filtered = widget.products.where((p) {
+      if (q.isEmpty) return true;
+      return p.name.toLowerCase().contains(q) ||
+          p.stockCode.toLowerCase().contains(q);
+    }).toList();
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          16 + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.72,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: borderColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Pilih Produk',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary)),
+                  ),
+                  Text('${filtered.length} produk',
+                      style: TextStyle(fontSize: 12, color: textMuted)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                style: TextStyle(fontSize: 13, color: textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'Cari nama atau SKU...',
+                  hintStyle: TextStyle(fontSize: 13, color: textMuted),
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 18, color: textMuted),
+                  filled: true,
+                  fillColor: secondaryBg,
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: filtered.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text('Produk tidak ditemukan.',
+                              style: TextStyle(fontSize: 13, color: textMuted)),
+                        ),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (_, idx) {
+                          final p = filtered[idx];
+                          final selected = p.stockCode == widget.selectedSku;
+                          final isOut = p.currentStock <= 0;
+                          final isLow = !isOut &&
+                              p.currentStock <= p.reorderThreshold;
+
+                          return InkWell(
+                            onTap: () => Navigator.pop(context, p.stockCode),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.primaryTintOf(context)
+                                    : secondaryBg,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: selected ? primary : borderColor,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${p.stockCode}  •  ${p.category ?? "Umum"}',
+                                          style: TextStyle(
+                                              fontSize: 12, color: textMuted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isOut
+                                          ? _kRedBg
+                                          : isLow
+                                              ? _kOrangeBg
+                                              : _kGreenBg,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${p.currentStock} ${p.unit}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isOut
+                                            ? _kRedText
+                                            : isLow
+                                                ? _kBrown
+                                                : _kGreen,
+                                      ),
+                                    ),
+                                  ),
+                                  if (selected) ...[
+                                    const SizedBox(width: 8),
+                                    Icon(Icons.check_circle_rounded,
+                                        size: 18, color: primary),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
