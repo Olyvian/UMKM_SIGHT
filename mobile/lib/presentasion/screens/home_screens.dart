@@ -5,11 +5,14 @@ import '../../core/theme/app_colors.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/dashboard/data/models/home_data.dart';
 import '../../features/dashboard/data/repositories/dashboard_repository.dart';
+import '../../features/notifications/data/repositories/notification_repository.dart';
+import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/products/data/models/product_overview.dart';
 import '../../features/products/data/repositories/product_repository.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/sale_entry_sheet.dart';
 import '../widgets/stock_in_sheet.dart';
+import '../widgets/top_alert_banner.dart';
 import 'analytics_screens.dart';
 import 'product_screens.dart';
 
@@ -439,6 +442,36 @@ class _ActionButtonsState extends State<_ActionButtons> {
         'Penjualan ${result.quantity} ${result.product.unit} '
         '${result.product.name} tersimpan.',
       );
+
+      final soldProduct = products.firstWhere((product) => product.id == productId);
+      final remaining = soldProduct.currentStock - result.quantity;
+      final minStock = soldProduct.reorderThreshold;
+      final isLow = soldProduct.isMonitored && remaining <= minStock;
+
+      try {
+        await context.read<NotificationRepository>().fetchUnreadCount();
+      } catch (_) {}
+
+      if (isLow && mounted) {
+        await showLowStockTopBanner(
+          context,
+          productName: result.product.name,
+          remainingStock: remaining < 0 ? 0 : remaining,
+          unit: result.product.unit,
+          minStock: minStock,
+          onView: () {
+            if (!mounted) return;
+            Navigator.push(
+              context,
+              PageRouteBuilder(
+                pageBuilder: (_, __, ___) => const NotificationsPage(),
+                transitionDuration: Duration.zero,
+              ),
+            );
+          },
+        );
+      }
+
       widget.onDataChanged();
     } catch (error) {
       if (!mounted) return;

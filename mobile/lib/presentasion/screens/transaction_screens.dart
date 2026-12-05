@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../features/notifications/data/repositories/notification_repository.dart';
+import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/products/data/models/product_overview.dart';
 import '../../features/products/data/models/stock_movement.dart';
 import '../../features/products/data/repositories/product_repository.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/sale_entry_sheet.dart';
 import '../widgets/stock_in_sheet.dart';
+import '../widgets/top_alert_banner.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
 const _kOutFg = Color(0xFFB91C1C);
@@ -121,11 +124,13 @@ class _TransactionScreensState extends State<TransactionScreens> {
 
   Future<void> _refresh() async {
     final future = _load();
-    setState(() => _txFuture = future);
+    setState(() {
+      _txFuture = future;
+    });
     try {
       await future;
     } catch (_) {
-      // Galat ditampilkan oleh FutureBuilder.
+      // Error ditampilkan oleh FutureBuilder.
     }
   }
 
@@ -191,6 +196,34 @@ class _TransactionScreensState extends State<TransactionScreens> {
         'Penjualan ${result.quantity} ${result.product.unit} '
         '${result.product.name} tersimpan.',
       );
+
+      final soldProduct = products.where((p) => p.id == productId).cast<ProductOverview?>().firstWhere((_) => true, orElse: () => null);
+      final remaining = (soldProduct?.currentStock ?? result.product.availableStock) - result.quantity;
+      final minStock = soldProduct?.reorderThreshold ?? 0;
+      final isLow = soldProduct == null ? false : (soldProduct.isMonitored && remaining <= minStock);
+      try {
+        await context.read<NotificationRepository>().fetchUnreadCount();
+      } catch (_) {}
+      if (isLow && mounted) {
+        await showLowStockTopBanner(
+          context,
+          productName: result.product.name,
+          remainingStock: remaining < 0 ? 0 : remaining,
+          unit: result.product.unit,
+          minStock: minStock,
+          onView: () {
+            if (!mounted) return;
+            Navigator.push(
+              context,
+              PageRouteBuilder(
+                pageBuilder: (_, __, ___) => const NotificationsPage(),
+                transitionDuration: Duration.zero,
+              ),
+            );
+          },
+        );
+      }
+
       _reload();
     } catch (error) {
       if (!mounted) return;

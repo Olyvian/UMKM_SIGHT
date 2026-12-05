@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/auth/presentation/widgets/profile_avatar.dart';
+import '../../features/notifications/data/repositories/notification_repository.dart';
+import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../screens/analytics_screens.dart';
 import '../screens/home_screens.dart';
 import '../screens/product_screens.dart';
@@ -60,11 +62,59 @@ class SoftCard extends StatelessWidget {
 }
 
 /// Bar atas sesuai komponen `C / TopBar` di Figma.
-class AppTopBar extends StatelessWidget {
+class AppTopBar extends StatefulWidget {
   const AppTopBar({super.key});
 
   @override
+  State<AppTopBar> createState() => _AppTopBarState();
+}
+
+class _AppTopBarState extends State<AppTopBar> {
+  NotificationRepository? _repository;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final repository = context.read<NotificationRepository>();
+    if (_repository == repository) return;
+    _repository?.unreadCountNotifier.removeListener(_onUnreadChanged);
+    _repository = repository;
+    _repository!.unreadCountNotifier.addListener(_onUnreadChanged);
+    _refreshUnread();
+  }
+
+  void _onUnreadChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _repository?.unreadCountNotifier.removeListener(_onUnreadChanged);
+    super.dispose();
+  }
+
+  Future<void> _refreshUnread() async {
+    try {
+      await _repository?.fetchUnreadCount();
+    } catch (_) {
+      // Badge notifikasi bersifat opsional.
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (_, __, ___) => const NotificationsPage(),
+        transitionDuration: Duration.zero,
+      ),
+    );
+    if (mounted) await _refreshUnread();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final unreadCount = _repository?.unreadCountNotifier.value ?? 0;
     final user = context.select((AuthBloc bloc) => bloc.state.user);
     final storeName = user?.store?.storeName;
     final title = (storeName == null || storeName.trim().isEmpty)
@@ -131,16 +181,45 @@ class AppTopBar extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: Icon(
-                Icons.notifications_none_rounded,
-                color: mutedColor,
-                size: 20,
-              ),
-              onPressed: () {},
-              tooltip: 'Notifikasi',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  icon: Icon(
+                    Icons.notifications_none_rounded,
+                    color: mutedColor,
+                    size: 20,
+                  ),
+                  onPressed: _openNotifications,
+                  tooltip: 'Notifikasi',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        constraints: const BoxConstraints(minWidth: 16),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.danger,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          unreadCount > 99 ? '99+' : '$unreadCount',
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(width: 6),
             InkWell(
