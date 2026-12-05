@@ -24,6 +24,7 @@ class AuthTextField extends StatefulWidget {
     this.helper,
     this.inputFormatters,
     this.enabled = true,
+    this.compact = false,
   });
 
   final String label;
@@ -46,6 +47,7 @@ class AuthTextField extends StatefulWidget {
   final String? helper;
   final List<TextInputFormatter>? inputFormatters;
   final bool enabled;
+  final bool compact;
 
   @override
   State<AuthTextField> createState() => _AuthTextFieldState();
@@ -89,6 +91,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
             Text(
               widget.label,
               style: textTheme.bodyMedium?.copyWith(
+                fontSize: widget.compact ? 12 : null,
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimaryOf(context),
               ),
@@ -97,7 +100,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
             if (widget.trailingLabel != null) widget.trailingLabel!,
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: widget.compact ? 6 : 8),
         TextFormField(
           controller: widget.controller,
           enabled: widget.enabled,
@@ -109,21 +112,35 @@ class _AuthTextFieldState extends State<AuthTextField> {
           onChanged: widget.onChanged,
           onFieldSubmitted: widget.onFieldSubmitted,
           inputFormatters: widget.inputFormatters,
-          style:
-              TextStyle(fontSize: 15, color: AppColors.textPrimaryOf(context)),
+          style: TextStyle(
+            fontSize: widget.compact ? 13 : 15,
+            color: AppColors.textPrimaryOf(context),
+          ),
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle:
-                TextStyle(fontSize: 15, color: AppColors.textHintOf(context)),
+            hintStyle: TextStyle(
+              fontSize: widget.compact ? 13 : 15,
+              color: AppColors.textHintOf(context),
+            ),
+            isDense: widget.compact,
             filled: true,
             fillColor: AppColors.surfaceOf(context),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: widget.compact ? 10 : 14,
+            ),
             prefixIcon: widget.prefixIcon == null
                 ? null
                 : Icon(widget.prefixIcon,
-                    color: AppColors.textSecondaryOf(context)),
+                    color: AppColors.textSecondaryOf(context),
+                    size: widget.compact ? 18 : 24),
+            prefixIconConstraints: widget.compact
+                ? const BoxConstraints(minWidth: 38, minHeight: 40)
+                : null,
             suffixIcon: suffix,
+            suffixIconConstraints: widget.compact
+                ? const BoxConstraints(minWidth: 36, minHeight: 40)
+                : null,
             border: _border(AppColors.fieldBorder),
             enabledBorder: _border(AppColors.fieldBorder),
             disabledBorder: _border(AppColors.fieldBorder),
