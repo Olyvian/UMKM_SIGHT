@@ -4,9 +4,9 @@ class StoreModel extends Equatable {
   const StoreModel({
     required this.id,
     required this.storeName,
+    this.category,
     this.address,
     this.phone,
-    this.category,
     this.createdAt,
     this.notifyLowStock = true,
     this.notifyOutOfStock = true,
@@ -16,9 +16,9 @@ class StoreModel extends Equatable {
 
   final String id;
   final String storeName;
+  final String? category;
   final String? address;
   final String? phone;
-  final String? category;
   final DateTime? createdAt;
   final bool notifyLowStock;
   final bool notifyOutOfStock;
@@ -28,9 +28,9 @@ class StoreModel extends Equatable {
   factory StoreModel.fromJson(Map<String, dynamic> json) => StoreModel(
         id: json['id'].toString(),
         storeName: json['store_name'] as String,
+        category: json['category'] as String?,
         address: json['address'] as String?,
         phone: json['phone'] as String?,
-        category: json['category'] as String?,
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)?.toLocal()
             : null,
@@ -41,12 +41,26 @@ class StoreModel extends Equatable {
             (json['alert_threshold_days'] as num?)?.toInt() ?? 3,
       );
 
+  StoreModel copyWith({
+    String? storeName,
+    String? category,
+    String? address,
+    String? phone,
+  }) =>
+      StoreModel(
+        id: id,
+        storeName: storeName ?? this.storeName,
+        category: category ?? this.category,
+        address: address ?? this.address,
+        phone: phone ?? this.phone,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'store_name': storeName,
+        'category': category,
         'address': address,
         'phone': phone,
-        'category': category,
         if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
         'notify_low_stock': notifyLowStock,
         'notify_out_of_stock': notifyOutOfStock,
@@ -58,9 +72,9 @@ class StoreModel extends Equatable {
   List<Object?> get props => [
         id,
         storeName,
+        category,
         address,
         phone,
-        category,
         createdAt,
         notifyLowStock,
         notifyOutOfStock,

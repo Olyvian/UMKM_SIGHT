@@ -1,8 +1,10 @@
 import 'dart:io' show SocketException;
 
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../../core/storage/session_storage.dart';
+import '../models/store_model.dart';
 import '../models/user_model.dart';
 
 /// Error yang pesannya aman ditampilkan langsung ke pengguna.
@@ -22,6 +24,27 @@ class AuthEmailVerificationRequired extends AuthFailure {
           'Pendaftaran berhasil. Kami mengirim tautan verifikasi ke email '
           'Anda. Verifikasi dulu, lalu masuk.',
         );
+}
+
+class EmailUpdateResult {
+  const EmailUpdateResult({required this.email, this.pendingEmail});
+
+  final String email;
+  final String? pendingEmail;
+
+  bool get requiresConfirmation => pendingEmail != null;
+}
+
+class ProfilePhotoUpdateResult {
+  const ProfilePhotoUpdateResult({
+    required this.path,
+    required this.url,
+    this.warningMessage,
+  });
+
+  final String path;
+  final String url;
+  final String? warningMessage;
 }
 
 /// Autentikasi lewat Supabase Auth; profil & toko dibaca dari tabel
@@ -47,6 +70,8 @@ class AuthRepository {
 
   static const _offlineMessage =
       'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
+  static const _profilePhotoBucket = 'profile-photos';
+  static const _maxProfilePhotoBytes = 5 * 1024 * 1024;
 
   /// Memulihkan sesi yang disimpan Supabase. Null jika belum login.
   Future<UserModel?> restoreSession() async {
@@ -122,6 +147,248 @@ class AuthRepository {
     } catch (e) {
       throw _failure(e, fallback: 'Pendaftaran gagal. Coba lagi.');
     }
+  }
+
+  Future<String> updateProfileName(String name) async {
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty) {
+      throw const AuthFailure('Nama tidak boleh kosong.');
+    }
+
+    try {
+      final authUser = _auth.currentUser;
+      if (authUser == null) {
+        throw const AuthFailure('Sesi login berakhir. Silakan masuk kembali.');
+      }
+
+      final row = await _client
+          .from('profiles')
+          .update({'name': normalizedName})
+          .eq('id', authUser.id)
+          .select('name')
+          .maybeSingle();
+      if (row == null) {
+        throw const AuthFailure(
+          'Profil tidak ditemukan atau tidak dapat diakses.',
+        );
+      }
+
+      final savedName = row['name'] as String;
+      final cachedUser = _storage.getUser();
+      if (cachedUser != null && cachedUser['id'] == authUser.id) {
+        await _storage.saveUser({...cachedUser, 'name': savedName});
+      }
+      return savedName;
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal menyimpan nama. Coba lagi.');
+    }
+  }
+
+  Future<EmailUpdateResult> updateEmail(String email) async {
+    final normalizedEmail = email.trim();
+    if (normalizedEmail.isEmpty) {
+      throw const AuthFailure('Email tidak boleh kosong.');
+    }
+
+    try {
+      final authUser = _auth.currentUser;
+      if (authUser == null) {
+        throw const AuthFailure('Sesi login berakhir. Silakan masuk kembali.');
+      }
+
+      final response = await _auth.updateUser(
+        sb.UserAttributes(email: normalizedEmail),
+      );
+      final updatedUser = response.user;
+      if (updatedUser == null) {
+        throw const AuthFailure('Gagal memperbarui email. Coba lagi.');
+      }
+
+      final result = EmailUpdateResult(
+        email: updatedUser.email ?? authUser.email ?? normalizedEmail,
+        pendingEmail: updatedUser.newEmail,
+      );
+      await _updateCachedUser(authUser.id, {
+        'email': result.email,
+        'pending_email': result.pendingEmail,
+      });
+      return result;
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal memperbarui email. Coba lagi.');
+    }
+  }
+
+  Future<StoreModel> updateStore({
+    required String storeName,
+    required String category,
+    required String address,
+    required String phone,
+  }) async {
+    final normalizedStoreName = storeName.trim();
+    final normalizedCategory = category.trim();
+    if (normalizedStoreName.isEmpty || normalizedCategory.isEmpty) {
+      throw const AuthFailure('Nama toko dan kategori wajib diisi.');
+    }
+
+    try {
+      final authUser = _auth.currentUser;
+      if (authUser == null) {
+        throw const AuthFailure('Sesi login berakhir. Silakan masuk kembali.');
+      }
+
+      final row = await _client
+          .from('stores')
+          .update({
+            'store_name': normalizedStoreName,
+            'category': normalizedCategory,
+            'address': address.trim().isEmpty ? null : address.trim(),
+            'phone': phone.trim().isEmpty ? null : phone.trim(),
+          })
+          .eq('user_id', authUser.id)
+          .select(
+            'id, store_name, category, address, phone, created_at, '
+            'notify_low_stock, notify_out_of_stock, notify_weekly_report, '
+            'alert_threshold_days',
+          )
+          .maybeSingle();
+      if (row == null) {
+        throw const AuthFailure(
+          'Informasi toko tidak ditemukan atau tidak dapat diakses.',
+        );
+      }
+
+      final store = StoreModel.fromJson(row);
+      await _updateCachedUser(authUser.id, {'store': store.toJson()});
+      return store;
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal menyimpan informasi toko. Coba lagi.');
+    }
+  }
+
+  Future<ProfilePhotoUpdateResult> updateProfilePhoto(XFile image) async {
+    final authUser = _auth.currentUser;
+    if (authUser == null) {
+      throw const AuthFailure('Sesi login berakhir. Silakan masuk kembali.');
+    }
+
+    final extension = image.name.split('.').last.toLowerCase();
+    final contentType = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => throw const AuthFailure('Format foto harus JPG, PNG, atau WEBP.'),
+    };
+    final bytes = await image.readAsBytes();
+    if (bytes.isEmpty) {
+      throw const AuthFailure('File foto kosong.');
+    }
+    if (bytes.length > _maxProfilePhotoBytes) {
+      throw const AuthFailure('Ukuran foto maksimal 5 MB.');
+    }
+
+    final Map<String, dynamic>? profile;
+    try {
+      profile = await _client
+          .from('profiles')
+          .select('avatar_path')
+          .eq('id', authUser.id)
+          .maybeSingle();
+    } catch (e) {
+      throw _failure(e, fallback: 'Gagal memuat profil. Coba lagi.');
+    }
+    if (profile == null) {
+      throw const AuthFailure(
+        'Profil tidak ditemukan atau tidak dapat diakses.',
+      );
+    }
+
+    final previousPath = profile['avatar_path'] as String?;
+    final path =
+        '${authUser.id}/profile_${DateTime.now().microsecondsSinceEpoch}.$extension';
+    try {
+      await _client.storage.from(_profilePhotoBucket).uploadBinary(
+            path,
+            bytes,
+            fileOptions: sb.FileOptions(
+              contentType: contentType,
+              upsert: false,
+            ),
+          );
+    } on sb.StorageException catch (e) {
+      throw AuthFailure('Gagal mengunggah foto profil: ${e.message}');
+    }
+
+    final Map<String, dynamic>? updatedProfile;
+    try {
+      updatedProfile = await _client
+          .from('profiles')
+          .update({'avatar_path': path})
+          .eq('id', authUser.id)
+          .select('avatar_path')
+          .maybeSingle();
+    } catch (e) {
+      final cleanupError = await _removeUnreferencedProfilePhoto(path);
+      final failure = _failure(e, fallback: 'Gagal menyimpan path foto.');
+      if (cleanupError != null) {
+        throw AuthFailure(
+          '${failure.message} Foto sementara juga gagal dihapus: '
+          '$cleanupError',
+        );
+      }
+      throw failure;
+    }
+    if (updatedProfile == null) {
+      final cleanupError = await _removeUnreferencedProfilePhoto(path);
+      if (cleanupError != null) {
+        throw AuthFailure(
+          'Profil tidak dapat diperbarui dan foto sementara gagal dihapus: '
+          '$cleanupError',
+        );
+      }
+      throw const AuthFailure(
+        'Profil tidak ditemukan atau tidak dapat diakses.',
+      );
+    }
+
+    final url = _client.storage.from(_profilePhotoBucket).getPublicUrl(path);
+    await _updateCachedUser(authUser.id, {
+      'avatar_path': path,
+      'avatar_url': url,
+    });
+
+    String? warningMessage;
+    if (previousPath != null && previousPath != path) {
+      try {
+        await _client.storage.from(_profilePhotoBucket).remove([previousPath]);
+      } on sb.StorageException catch (e) {
+        warningMessage =
+            'Foto baru tersimpan, tetapi foto lama gagal dihapus: ${e.message}';
+      }
+    }
+
+    return ProfilePhotoUpdateResult(
+      path: path,
+      url: url,
+      warningMessage: warningMessage,
+    );
+  }
+
+  Future<String?> _removeUnreferencedProfilePhoto(String path) async {
+    try {
+      await _client.storage.from(_profilePhotoBucket).remove([path]);
+      return null;
+    } on sb.StorageException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<void> _updateCachedUser(
+    String userId,
+    Map<String, dynamic> updates,
+  ) async {
+    final cachedUser = _storage.getUser();
+    if (cachedUser == null || cachedUser['id'] != userId) return;
+    await _storage.saveUser({...cachedUser, ...updates});
   }
 
   Future<void> logout() async {
@@ -206,8 +473,7 @@ class AuthRepository {
       // Perbarui nama di tabel profiles.
       await _client
           .from('profiles')
-          .update({'name': name.trim()})
-          .eq('id', authUser.id);
+          .update({'name': name.trim()}).eq('id', authUser.id);
 
       // Perbarui email di Supabase Auth hanya jika berubah.
       final trimmedEmail = email.trim().toLowerCase();
@@ -224,35 +490,6 @@ class AuthRepository {
       return (user: updated, emailConfirmationSent: emailConfirmationSent);
     } catch (e) {
       throw _failure(e, fallback: 'Gagal memperbarui profil. Coba lagi.');
-    }
-  }
-
-  /// Memperbarui informasi toko (nama, kategori usaha, alamat).
-  /// `store_name` dan `address` disimpan di tabel `stores` (`user_id`),
-  /// sedangkan kategori usaha disimpan di metadata akun Supabase Auth.
-  Future<UserModel> updateStore({
-    required String storeName,
-    required String category,
-    required String address,
-  }) async {
-    var authUser = _auth.currentUser;
-    if (authUser == null) {
-      throw const AuthFailure('Sesi tidak ditemukan. Silakan masuk kembali.');
-    }
-    try {
-      await _client.from('stores').update({
-        'store_name': storeName.trim(),
-        'address': address.trim(),
-      }).eq('user_id', authUser.id);
-
-      final res = await _auth.updateUser(
-        sb.UserAttributes(data: {'store_category': category.trim()}),
-      );
-      authUser = res.user ?? authUser;
-
-      return await _loadAndCacheProfile(authUser);
-    } catch (e) {
-      throw _failure(e, fallback: 'Gagal memperbarui toko. Coba lagi.');
     }
   }
 
@@ -285,18 +522,20 @@ class AuthRepository {
   /// Mengambil statistik ringkas untuk halaman Profil:
   /// jumlah item aktif (dari view `store_summary`) dan jumlah transaksi bulan ini
   /// (dari tabel `stock_movements` tipe IN/OUT).
-  Future<({int activeItems, int monthlyTransactions})> fetchProfileStats() async {
+  Future<({int activeItems, int monthlyTransactions})>
+      fetchProfileStats() async {
     try {
       final now = DateTime.now();
-      final monthStart = DateTime(now.year, now.month, 1).toUtc().toIso8601String();
+      final monthStart =
+          DateTime(now.year, now.month, 1).toUtc().toIso8601String();
 
       final summaryRow =
           await _client.from('store_summary').select('active_items').single();
       final movementRows = await _client
           .from('stock_movements')
           .select('id')
-          .inFilter('movement_type', const ['IN', 'OUT'])
-          .gte('created_at', monthStart);
+          .inFilter('movement_type', const ['IN', 'OUT']).gte(
+              'created_at', monthStart);
 
       return (
         activeItems: (summaryRow['active_items'] as num?)?.toInt() ?? 0,
@@ -322,7 +561,7 @@ class AuthRepository {
     final row = await _client
         .from('profiles')
         .select(
-          'name, role, stores(id, store_name, address, phone, created_at, '
+          'name, role, avatar_path, stores(id, store_name, category, address, phone, created_at, '
           'notify_low_stock, notify_out_of_stock, notify_weekly_report, '
           'alert_threshold_days)',
         )
@@ -338,7 +577,11 @@ class AuthRepository {
 
     final metaCategory =
         (authUser.userMetadata?['store_category'] as String?)?.trim();
-    if (storeMap != null && metaCategory != null && metaCategory.isNotEmpty) {
+    final storedCategory = storeMap?['category'];
+    if (storeMap != null &&
+        (storedCategory is! String || storedCategory.trim().isEmpty) &&
+        metaCategory != null &&
+        metaCategory.isNotEmpty) {
       storeMap['category'] = metaCategory;
     }
 
@@ -348,6 +591,13 @@ class AuthRepository {
       'email': authUser.email ?? '',
       'role': row['role'] ?? 'OWNER',
       if (storeMap != null) 'store': storeMap,
+      'avatar_path': row['avatar_path'],
+      'avatar_url': row['avatar_path'] == null
+          ? null
+          : _client.storage
+              .from(_profilePhotoBucket)
+              .getPublicUrl(row['avatar_path'] as String),
+      'pending_email': authUser.newEmail,
     });
     await _storage.saveUser(user.toJson());
     return user;
@@ -363,6 +613,7 @@ class AuthRepository {
       'name': (name == null || name.isEmpty) ? 'Pemilik Toko' : name,
       'email': authUser.email ?? '',
       'role': 'OWNER',
+      'pending_email': authUser.newEmail,
       if (storeName != null && storeName.isNotEmpty)
         'store': {
           'id': '',

@@ -56,7 +56,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
 
   OutlineInputBorder _border(Color color, {double width = 1}) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(6),
       borderSide: BorderSide(color: color, width: width),
     );
   }
@@ -71,12 +71,13 @@ class _AuthTextFieldState extends State<AuthTextField> {
         tooltip: _obscure ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
         icon: Icon(
           _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-          color: AppColors.textSecondary,
+          color: AppColors.textSecondaryOf(context),
         ),
         onPressed: () => setState(() => _obscure = !_obscure),
       );
     } else if (widget.suffixIcon != null) {
-      suffix = Icon(widget.suffixIcon, color: AppColors.textHint, size: 22);
+      suffix = Icon(widget.suffixIcon,
+          color: AppColors.textHintOf(context), size: 22);
     }
 
     return Column(
@@ -89,7 +90,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
               widget.label,
               style: textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: AppColors.textPrimaryOf(context),
               ),
             ),
             const Spacer(),
@@ -97,66 +98,56 @@ class _AuthTextFieldState extends State<AuthTextField> {
           ],
         ),
         const SizedBox(height: 8),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.softShadow,
-                blurRadius: 12,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: TextFormField(
-            controller: widget.controller,
-            enabled: widget.enabled,
-            obscureText: _obscure,
-            validator: widget.validator,
-            keyboardType: widget.keyboardType,
-            textInputAction: widget.textInputAction,
-            autofillHints: widget.autofillHints,
-            onChanged: widget.onChanged,
-            onFieldSubmitted: widget.onFieldSubmitted,
-            inputFormatters: widget.inputFormatters,
-            style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
-            decoration: InputDecoration(
-              hintText: widget.hint,
-              hintStyle:
-                  const TextStyle(fontSize: 16, color: AppColors.textHint),
-              filled: true,
-              fillColor: AppColors.surface,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-              prefixIcon: widget.prefixIcon == null
-                  ? null
-                  : Icon(widget.prefixIcon, color: AppColors.textSecondary),
-              suffixIcon: suffix,
-              border: _border(AppColors.fieldBorder),
-              enabledBorder: _border(AppColors.fieldBorder),
-              disabledBorder: _border(AppColors.fieldBorder),
-              focusedBorder: _border(AppColors.primary, width: 1.5),
-              errorBorder: _border(AppColors.danger),
-              focusedErrorBorder: _border(AppColors.danger, width: 1.5),
-              errorStyle: const TextStyle(fontSize: 12.5),
-            ),
+        TextFormField(
+          controller: widget.controller,
+          enabled: widget.enabled,
+          obscureText: _obscure,
+          validator: widget.validator,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          autofillHints: widget.autofillHints,
+          onChanged: widget.onChanged,
+          onFieldSubmitted: widget.onFieldSubmitted,
+          inputFormatters: widget.inputFormatters,
+          style:
+              TextStyle(fontSize: 15, color: AppColors.textPrimaryOf(context)),
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            hintStyle:
+                TextStyle(fontSize: 15, color: AppColors.textHintOf(context)),
+            filled: true,
+            fillColor: AppColors.surfaceOf(context),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            prefixIcon: widget.prefixIcon == null
+                ? null
+                : Icon(widget.prefixIcon,
+                    color: AppColors.textSecondaryOf(context)),
+            suffixIcon: suffix,
+            border: _border(AppColors.fieldBorder),
+            enabledBorder: _border(AppColors.fieldBorder),
+            disabledBorder: _border(AppColors.fieldBorder),
+            focusedBorder: _border(AppColors.primary, width: 1.5),
+            errorBorder: _border(AppColors.danger),
+            focusedErrorBorder: _border(AppColors.danger, width: 1.5),
+            errorStyle: const TextStyle(fontSize: 12.5),
           ),
         ),
         if (widget.helper != null) ...[
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.info_outline_rounded,
                 size: 18,
-                color: AppColors.primary,
+                color: AppColors.primaryOf(context),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   widget.helper!,
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: AppColors.textSecondaryOf(context),
                     fontSize: 13,
                   ),
                 ),

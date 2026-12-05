@@ -1,25 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/utils/validators.dart';
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/widgets/profile_avatar.dart';
 import '../widgets/app_shell.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
 const _kRed = Color(0xFFB91C1C);
 const _kRedBg = Color(0xFFFEE2E2);
-const _kBadgeBg = Color(0xFFE0E7FF);
 const _kBox = Color(0xFFEFF2FB);
 const _kDivider = Color(0x12000000);
 const _kSwitchOff = Color(0xFFC7CAD9);
-
-String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty);
-  final letters = parts.take(2).map((e) => e[0].toUpperCase()).join();
-  return letters.isEmpty ? '?' : letters;
-}
 
 // =====================================================================
 class ProfileScreens extends StatefulWidget {
@@ -30,13 +27,7 @@ class ProfileScreens extends StatefulWidget {
 }
 
 class _ProfileScreensState extends State<ProfileScreens> {
-  String _name = 'Pemilik Toko';
-  String _email = '';
-  String _role = 'Owner';
-
-  String _storeName = 'Toko Saya';
-  String _category = 'Belum diisi';
-  String _address = 'Belum diisi';
+  static const _maxProfilePhotoBytes = 5 * 1024 * 1024;
 
   bool _lowStockAlert = true;
   bool _outOfStockAlert = true;
@@ -45,14 +36,14 @@ class _ProfileScreensState extends State<ProfileScreens> {
 
   String _passwordInfo = 'Ubah kata sandi akun Anda';
 
-  // Mini statistik dari DB
   int _activeItems = 0;
   int _monthlyTransactions = 0;
   String _joinedDate = '-';
   bool _statsLoading = true;
-
   bool _isSaving = false;
   SharedPreferences? _prefs;
+  Uint8List? _avatarPreviewBytes;
+  bool _isPickingAvatar = false;
 
   @override
   void initState() {
@@ -63,25 +54,14 @@ class _ProfileScreensState extends State<ProfileScreens> {
   }
 
   void _loadFromAuth() {
-    final user = context.read<AuthBloc>().state.user;
-    if (user == null) return;
-    _name = user.name;
-    _email = user.email;
-    _role = user.role == 'OWNER' ? 'Owner' : user.role;
-    final store = user.store;
-    if (store != null) {
-      _storeName = store.storeName;
-      final address = store.address;
-      if (address != null && address.trim().isNotEmpty) _address = address;
-      final category = store.category;
-      if (category != null && category.trim().isNotEmpty) _category = category;
-      final createdAt = store.createdAt;
-      if (createdAt != null) _joinedDate = _fmtJoined(createdAt);
-      _lowStockAlert = store.notifyLowStock;
-      _outOfStockAlert = store.notifyOutOfStock;
-      _weeklyReport = store.notifyWeeklyReport;
-      _thresholdDays = store.alertThresholdDays;
-    }
+    final store = context.read<AuthBloc>().state.user?.store;
+    if (store == null) return;
+    final createdAt = store.createdAt;
+    if (createdAt != null) _joinedDate = _fmtJoined(createdAt);
+    _lowStockAlert = store.notifyLowStock;
+    _outOfStockAlert = store.notifyOutOfStock;
+    _weeklyReport = store.notifyWeeklyReport;
+    _thresholdDays = store.alertThresholdDays;
   }
 
   Future<void> _loadStats() async {
@@ -156,8 +136,18 @@ class _ProfileScreensState extends State<ProfileScreens> {
 
   String _fmtJoined(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${months[d.month - 1]} ${d.year}';
   }
@@ -172,34 +162,26 @@ class _ProfileScreensState extends State<ProfileScreens> {
   }
 
   Future<void> _editProfile() async {
+    final user = context.read<AuthBloc>().state.user;
+    final currentName = user?.name ?? '';
     final v = await _showFormSheet(
       context,
       title: 'Ubah Profil',
-      subtitle: 'Perbarui nama dan email akunmu.',
-      fields: [
-        _Field('Nama lengkap', initial: _name),
-        _Field('Email', initial: _email, keyboard: TextInputType.emailAddress),
-      ],
+      subtitle: 'Perbarui nama pengguna.',
+      fields: [_Field('Nama lengkap', initial: currentName)],
       validate: (v) {
         if (v[0].isEmpty) return 'Nama tidak boleh kosong';
-        if (!v[1].contains('@') || !v[1].contains('.')) {
-          return 'Format email tidak valid';
-        }
         return null;
       },
     );
-    if (v == null || !mounted) return;
-    if (_isSaving) return;
+    if (v == null || !mounted || user == null) return;
+    if (_isSaving || v[0] == currentName) return;
     setState(() => _isSaving = true);
     try {
       final repo = context.read<AuthRepository>();
-      final res = await repo.updateProfile(name: v[0], email: v[1]);
+      final res = await repo.updateProfile(name: v[0], email: user.email);
       if (!mounted) return;
       context.read<AuthBloc>().add(AuthProfileUpdated(user: res.user));
-      setState(() {
-        _name = res.user.name;
-        _email = res.user.email;
-      });
       _toast(
         res.emailConfirmationSent
             ? 'Profil diperbarui. Cek email baru untuk konfirmasi perubahan email.'
@@ -213,48 +195,108 @@ class _ProfileScreensState extends State<ProfileScreens> {
     }
   }
 
+  Future<void> _editEmail() async {
+    final user = context.read<AuthBloc>().state.user;
+    if (user == null) return;
+    final v = await _showFormSheet(
+      context,
+      title: 'Ubah Email',
+      subtitle: 'Email lama tetap aktif sampai perubahan dikonfirmasi.',
+      fields: [
+        _Field(
+          'Email baru',
+          initial: user.pendingEmail ?? user.email,
+          keyboard: TextInputType.emailAddress,
+        ),
+      ],
+      validate: (values) => Validators.email(values[0]),
+    );
+    if (v == null || !mounted || v[0] == (user.pendingEmail ?? user.email)) {
+      return;
+    }
+    context.read<AuthBloc>().add(AuthEmailUpdateRequested(email: v[0]));
+  }
+
   Future<void> _editStore() async {
+    final user = context.read<AuthBloc>().state.user;
+    final store = user?.store;
+    if (user == null || store == null) {
+      _toast('Informasi toko tidak tersedia.');
+      return;
+    }
     final v = await _showFormSheet(
       context,
       title: 'Ubah Informasi Toko',
       fields: [
-        _Field('Nama toko', initial: _storeName),
-        _Field(
-          'Kategori usaha',
-          initial: _category == 'Belum diisi' ? '' : _category,
-        ),
-        _Field(
-          'Alamat operasional',
-          initial: _address == 'Belum diisi' ? '' : _address,
-          maxLines: 3,
-        ),
+        _Field('Nama toko', initial: store.storeName),
+        _Field('Kategori usaha', initial: store.category ?? ''),
+        _Field('Alamat operasional', initial: store.address ?? '', maxLines: 3),
+        _Field('Nomor telepon', initial: store.phone ?? ''),
       ],
-      validate: (v) =>
-          v.any((e) => e.isEmpty) ? 'Semua kolom wajib diisi' : null,
+      validate: (values) {
+        if (values[0].isEmpty) return 'Nama toko wajib diisi';
+        if (values[1].isEmpty) return 'Kategori usaha wajib diisi';
+        return null;
+      },
     );
     if (v == null || !mounted) return;
     if (_isSaving) return;
     setState(() => _isSaving = true);
     try {
       final repo = context.read<AuthRepository>();
-      final updatedUser = await repo.updateStore(
+      final updatedStore = await repo.updateStore(
         storeName: v[0],
         category: v[1],
         address: v[2],
+        phone: v[3],
       );
       if (!mounted) return;
-      context.read<AuthBloc>().add(AuthProfileUpdated(user: updatedUser));
-      setState(() {
-        _storeName = v[0];
-        _category = v[1];
-        _address = v[2];
-      });
+      context.read<AuthBloc>().add(
+            AuthProfileUpdated(user: user.copyWith(store: updatedStore)),
+          );
       _toast('Informasi toko berhasil diperbarui');
     } catch (e) {
       if (!mounted) return;
       _toast('$e', isError: true);
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    setState(() => _isPickingAvatar = true);
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (image == null || !mounted) return;
+      final size = await image.length();
+      if (size == 0) {
+        _toast('File foto kosong.');
+        return;
+      }
+      if (size > _maxProfilePhotoBytes) {
+        _toast('Ukuran foto maksimal 5 MB.');
+        return;
+      }
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      setState(() => _avatarPreviewBytes = bytes);
+      context
+          .read<AuthBloc>()
+          .add(AuthProfilePhotoUpdateRequested(image: image));
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _toast('Pemilih berkas tidak dapat dibuka: '
+            '${error.message ?? error.code}');
+      }
+    } on Exception catch (error) {
+      if (mounted) _toast('Gagal membaca foto: $error');
+    } finally {
+      if (mounted) setState(() => _isPickingAvatar = false);
     }
   }
 
@@ -329,6 +371,16 @@ class _ProfileScreensState extends State<ProfileScreens> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.select((AuthBloc bloc) => bloc.state);
+    final user = authState.user;
+    final store = user?.store;
+    final isUpdating =
+        authState.profileUpdateStatus == ProfileUpdateStatus.loading;
+    final isBusy = isUpdating || _isSaving;
+    final storeCategory = store?.category;
+    final storeAddress = store?.address?.trim();
+    final storePhone = store?.phone?.trim();
+
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
       body: SafeArea(
@@ -336,26 +388,60 @@ class _ProfileScreensState extends State<ProfileScreens> {
         child: Column(
           children: [
             const _ProfileBar(),
+            if (isBusy) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: ListView(
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
-                  _ProfileCard(
-                    name: _name,
-                    email: _email,
-                    role: _role,
-                    onEdit: _editProfile,
-                    activeItems: _activeItems,
-                    monthlyTransactions: _monthlyTransactions,
-                    joinedDate: _joinedDate,
-                    statsLoading: _statsLoading,
+                  BlocListener<AuthBloc, AuthState>(
+                    listenWhen: (previous, current) =>
+                        previous.profileUpdateStatus !=
+                            current.profileUpdateStatus &&
+                        (current.profileUpdateStatus ==
+                                ProfileUpdateStatus.success ||
+                            current.profileUpdateStatus ==
+                                ProfileUpdateStatus.failure),
+                    listener: (context, state) {
+                      if (state.profileUpdateStatus ==
+                          ProfileUpdateStatus.success) {
+                        if (_avatarPreviewBytes != null) {
+                          setState(() => _avatarPreviewBytes = null);
+                        }
+                        _toast(state.profileUpdateMessage ??
+                            'Perubahan profil berhasil disimpan.');
+                      } else if (state.profileUpdateStatus ==
+                          ProfileUpdateStatus.failure) {
+                        if (_avatarPreviewBytes != null) {
+                          setState(() => _avatarPreviewBytes = null);
+                        }
+                        _toast(state.profileUpdateError ??
+                            'Gagal menyimpan perubahan profil.');
+                      }
+                    },
+                    child: _ProfileCard(
+                      name: user?.name ?? 'Pemilik Toko',
+                      email: user?.email ?? '',
+                      role: user?.role == 'OWNER' ? 'Owner' : user?.role ?? '',
+                      avatarUrl: user?.avatarUrl,
+                      avatarPreviewBytes: _avatarPreviewBytes,
+                      onEdit: isBusy ? null : _editProfile,
+                      onChangePhoto:
+                          isBusy || _isPickingAvatar ? null : _pickProfilePhoto,
+                      isPhotoBusy: _isPickingAvatar ||
+                          (isUpdating && _avatarPreviewBytes != null),
+                      isUpdating: isBusy,
+                      activeItems: _activeItems,
+                      monthlyTransactions: _monthlyTransactions,
+                      joinedDate: _joinedDate,
+                      statsLoading: _statsLoading,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   _SectionHeader(
                       title: 'Informasi Toko',
                       action: 'Ubah',
-                      onAction: _editStore),
+                      onAction: isBusy ? null : _editStore),
                   const SizedBox(height: 12),
                   SoftCard(
                     padding:
@@ -365,17 +451,29 @@ class _ProfileScreensState extends State<ProfileScreens> {
                         _InfoTile(
                             icon: Icons.storefront_outlined,
                             label: 'Nama Toko',
-                            value: _storeName),
+                            value: store?.storeName ?? 'Toko Saya'),
                         const _Divider(),
                         _InfoTile(
                             icon: Icons.category_outlined,
                             label: 'Kategori Usaha',
-                            value: _category),
+                            value: storeCategory == null ||
+                                    storeCategory.trim().isEmpty
+                                ? 'Belum diisi'
+                                : storeCategory),
                         const _Divider(),
                         _InfoTile(
                             icon: Icons.location_on_outlined,
                             label: 'Alamat Operasional',
-                            value: _address),
+                            value: storeAddress?.isNotEmpty == true
+                                ? storeAddress!
+                                : 'Belum diisi'),
+                        const _Divider(),
+                        _InfoTile(
+                            icon: Icons.phone_outlined,
+                            label: 'Nomor Telepon',
+                            value: storePhone?.isNotEmpty == true
+                                ? storePhone!
+                                : 'Belum diisi'),
                       ],
                     ),
                   ),
@@ -402,8 +500,8 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           child: _lowStockAlert
                               ? _ThresholdPicker(
                                   value: _thresholdDays,
-                                  onChanged: (d) =>
-                                      _updateNotificationPrefs(thresholdDays: d),
+                                  onChanged: (d) => _updateNotificationPrefs(
+                                      thresholdDays: d),
                                 )
                               : const SizedBox(width: double.infinity),
                         ),
@@ -433,11 +531,24 @@ class _ProfileScreensState extends State<ProfileScreens> {
                   SoftCard(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                    child: _NavTile(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'Ubah Kata Sandi',
-                      subtitle: _passwordInfo,
-                      onTap: _changePassword,
+                    child: Column(
+                      children: [
+                        _NavTile(
+                          icon: Icons.email_outlined,
+                          title: 'Ubah Email',
+                          subtitle: user?.pendingEmail == null
+                              ? user?.email ?? ''
+                              : 'Menunggu konfirmasi: ${user!.pendingEmail}',
+                          onTap: isUpdating ? null : _editEmail,
+                        ),
+                        const _Divider(),
+                        _NavTile(
+                          icon: Icons.lock_outline_rounded,
+                          title: 'Ubah Kata Sandi',
+                          subtitle: _passwordInfo,
+                          onTap: _changePassword,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -515,16 +626,26 @@ class _ProfileBar extends StatelessWidget {
 // ---------- Kartu profil ----------
 class _ProfileCard extends StatelessWidget {
   final String name, email, role;
-  final VoidCallback onEdit;
+  final String? avatarUrl;
+  final Uint8List? avatarPreviewBytes;
+  final VoidCallback? onEdit;
+  final VoidCallback? onChangePhoto;
+  final bool isPhotoBusy, isUpdating;
   final int activeItems;
   final int monthlyTransactions;
   final String joinedDate;
   final bool statsLoading;
+
   const _ProfileCard({
     required this.name,
     required this.email,
     required this.role,
+    required this.avatarUrl,
+    required this.avatarPreviewBytes,
     required this.onEdit,
+    required this.onChangePhoto,
+    required this.isPhotoBusy,
+    required this.isUpdating,
     required this.activeItems,
     required this.monthlyTransactions,
     required this.joinedDate,
@@ -544,19 +665,41 @@ class _ProfileCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTintOf(context),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(_initials(name),
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: primary)),
+              Stack(
+                alignment: Alignment.bottomRight,
+                children: [
+                  ProfileAvatar(
+                    name: name,
+                    imageUrl: avatarUrl,
+                    imageBytes: avatarPreviewBytes,
+                    size: 68,
+                  ),
+                  Material(
+                    color: AppColors.primary,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: onChangePhoto,
+                      customBorder: const CircleBorder(),
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: isPhotoBusy
+                            ? const Padding(
+                                padding: EdgeInsets.all(7),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -602,12 +745,20 @@ class _ProfileCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: InkWell(
                   onTap: onEdit,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
-                    width: 36,
-                    height: 36,
-                    child:
-                        Icon(Icons.edit_outlined, size: 18, color: textMuted),
+                    width: 46,
+                    height: 46,
+                    child: isUpdating
+                        ? const Padding(
+                            padding: EdgeInsets.all(13),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.edit_outlined,
+                            size: 22,
+                            color: AppColors.textMuted,
+                          ),
                   ),
                 ),
               ),
@@ -794,7 +945,7 @@ class _InfoTile extends StatelessWidget {
 class _NavTile extends StatelessWidget {
   final IconData icon;
   final String title, subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _NavTile({
     required this.icon,
     required this.title,

@@ -7,7 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
-import 'features/auth/presentation/bloc/auth_bloc.dart' show AuthBloc;
+import 'features/auth/presentation/bloc/auth_bloc.dart'
+    show AuthBloc, AuthSessionChecked, ProfileUpdateStatus;
 
 class UmkmSightApp extends StatefulWidget {
   const UmkmSightApp({super.key, this.startAtPasswordReset = false});
@@ -37,6 +38,11 @@ class _UmkmSightAppState extends State<UmkmSightApp> {
         if (!mounted) return;
         if (state.event == AuthChangeEvent.passwordRecovery) {
           _appRouter.router.go(AppRoutes.resetPassword);
+        } else if (state.event == AuthChangeEvent.userUpdated &&
+            context.read<AuthBloc>().state.profileUpdateStatus !=
+                ProfileUpdateStatus.loading &&
+            state.session?.user.newEmail == null) {
+          context.read<AuthBloc>().add(const AuthSessionChecked());
         }
       },
       // Tautan kedaluwarsa/terpakai ditangani halaman reset.

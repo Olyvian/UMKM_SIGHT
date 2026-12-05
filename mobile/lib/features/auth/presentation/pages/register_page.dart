@@ -62,9 +62,26 @@ class _RegisterPageState extends State<RegisterPage> {
 
     return BlocListener<AuthBloc, AuthState>(
       listenWhen: (previous, current) =>
-          current.errorMessage != null &&
-          previous.errorMessage != current.errorMessage,
+          (current.errorMessage != null &&
+              previous.errorMessage != current.errorMessage) ||
+          (current.registrationStatus ==
+                  RegistrationStatus.awaitingEmailVerification &&
+              previous.registrationStatus != current.registrationStatus),
       listener: (context, state) {
+        if (state.registrationStatus ==
+                RegistrationStatus.awaitingEmailVerification &&
+            state.registrationMessage != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(state.registrationMessage!),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+          return;
+        }
+        if (state.errorMessage == null) return;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(state.errorMessage!)));
@@ -100,7 +117,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
                   color: AppColors.chipFill,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -193,7 +210,8 @@ class _RegisterPageState extends State<RegisterPage> {
                 autofillHints: const [AutofillHints.newPassword],
                 validator: Validators.newPassword,
                 onChanged: (value) {
-                  setState(() => _strength = Validators.passwordStrength(value));
+                  setState(
+                      () => _strength = Validators.passwordStrength(value));
                 },
                 enabled: !isSubmitting,
               ),
@@ -267,7 +285,7 @@ class _FeatureHighlight extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.chipFill,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         children: [
@@ -276,7 +294,7 @@ class _FeatureHighlight extends StatelessWidget {
             height: 56,
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: const Icon(
               Icons.auto_graph_rounded,
