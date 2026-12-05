@@ -343,8 +343,25 @@ def run_product(
 
     model_path = prefix.with_name(prefix.name + "_model.pkl")
     try:
-        with model_path.open("wb") as handle:
-            pickle.dump(best_model, handle)
+        from . import registry
+
+        best_score = next(
+            (s for s in evaluation.scores if s.name == evaluation.best_name), None
+        )
+        meta = registry.ModelMetadata(
+            product_id=str(product_id),
+            model_name=evaluation.best_name,
+            trained_at=datetime.now(timezone.utc).isoformat(),
+            data_last_date=last_date.date().isoformat(),
+            pipeline_version=registry.PIPELINE_VERSION,
+            metrics={
+                "mae": best_score.mae if best_score else None,
+                "rmse": best_score.rmse if best_score else None,
+                "mape": best_score.mape if best_score else None,
+                "wape": best_score.wape if best_score else None,
+            },
+        )
+        registry.save_model(product_id, best_model, meta, artifact_dir=artifact_dir)
         files.append(_rel(model_path))
     except Exception:  # noqa: BLE001 - model tidak wajib untuk demo
         pass
