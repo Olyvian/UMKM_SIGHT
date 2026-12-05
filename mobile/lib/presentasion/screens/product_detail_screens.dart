@@ -56,16 +56,6 @@ const _monthsLong = [
   'November',
   'Desember',
 ];
-const _weekdays = [
-  'Senin',
-  'Selasa',
-  'Rabu',
-  'Kamis',
-  'Jumat',
-  'Sabtu',
-  'Minggu',
-];
-
 DateTime _dayOffset(int off) {
   final n = DateTime.now();
   return DateTime(n.year, n.month, n.day + off);
@@ -727,31 +717,36 @@ class _ForecastInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final days = d.daysLeft!;
+    final isUrgent = days <= 3;
     final title = days == 0
         ? 'Stok sudah habis hari ini'
-        : 'Perkiraan habis dalam $days hari (${_long(_dayOffset(days))})';
-    final rate = d.rate == d.rate.roundToDouble()
-        ? d.rate.toInt().toString()
-        : d.rate.toStringAsFixed(1);
+        : days == 1
+            ? 'Stok akan habis besok'
+            : 'Stok akan habis dalam $days hari';
+    final dateText = days == 0 ? 'hari ini' : _long(_dayOffset(days));
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _kBox,
-        borderRadius: BorderRadius.circular(6),
+        color: isUrgent ? _kRedBg : _kBox,
+        borderRadius: BorderRadius.circular(8),
+        border: isUrgent ? Border.all(color: _kRedText, width: 1) : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(6),
+              color: isUrgent ? _kRedText : _kBrown,
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.hourglass_bottom_rounded,
-                color: _kBrown, size: 24),
+            child: Icon(
+              isUrgent ? Icons.error_outline_rounded : Icons.hourglass_bottom_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -759,16 +754,15 @@ class _ForecastInfo extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 17,
                         height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark)),
+                        fontWeight: FontWeight.w700,
+                        color: isUrgent ? _kRedText : AppColors.textDark)),
                 const SizedBox(height: 4),
                 Text(
-                    d.rate > 0
-                        ? 'Berdasarkan rata-rata laju penjualan $rate ${d.unit}/hari tanpa pasokan baru.'
-                        : 'Estimasi dihitung dari data penjualan produk ini.',
+                    'Estimasi stok habis pada $dateText. '
+                    'Lakukan restock sebelum stok kosong.',
                     style: const TextStyle(
                         fontSize: 14,
                         height: 1.35,
@@ -792,7 +786,7 @@ class _NoForecast extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: _kBox,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -801,7 +795,7 @@ class _NoForecast extends StatelessWidget {
           SizedBox(width: 12),
           Expanded(
             child: Text(
-                'Prediksi belum tersedia atau stok masih cukup selama horizon peramalan.',
+                'Belum ada prediksi stok untuk produk ini. Prediksi akan tersedia setelah ada data penjualan.',
                 style: TextStyle(
                     fontSize: 14, height: 1.4, color: AppColors.textMuted)),
           ),
@@ -869,9 +863,9 @@ class _ChartCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-              'Prediksi dihasilkan dari riwayat penjualan dan model ML. Bukan jaminan pasti.',
+              'Ini adalah perkiraan, bukan jaminan pasti. Stok bisa berubah sesuai penjualan sebenarnya.',
               style: TextStyle(
-                  fontSize: 13, height: 1.4, color: AppColors.textMuted)),
+                  fontSize: 13, height: 1.4, color: AppColors.textMuted)),
         ],
       ),
     );
@@ -1103,34 +1097,34 @@ class _RecommendationCard extends StatelessWidget {
 
   InlineSpan _message() {
     const base =
-        TextStyle(fontSize: 17, height: 1.4, color: AppColors.textDark);
+        TextStyle(fontSize: 16, height: 1.5, color: AppColors.textDark);
     final days = d.daysLeft;
 
     if (days == null) {
       return TextSpan(
         style: base,
         text: d.status == DetailStatus.pantau
-            ? 'Stok saat ini di bawah ambang batas (${d.threshold} ${d.unit}). Pertimbangkan restock.'
-            : 'Belum ada perkiraan stok habis. Catat stok masuk saat barang tiba.',
+            ? 'Stok rendah. Segera tambah stok sebelum habis.'
+            : 'Belum ada prediksi stok habis. Catat stok masuk saat barang tiba.',
       );
     }
     if (d.status == DetailStatus.aman) {
       return TextSpan(
         style: base,
         text:
-            'Belum perlu restock. Stok diperkirakan cukup sampai ${_long(_dayOffset(days))}.',
+            'Stok masih aman. Perkiraan cukup sampai $dateText.',
       );
     }
 
     final untilDeadline = days - d.leadDays;
     final when = untilDeadline <= 0
         ? ' secepatnya'
-        : ' sebelum ${_weekdays[_dayOffset(untilDeadline).weekday - 1]}, ${_short(_dayOffset(untilDeadline))}';
+        : ' sebelum $dateText';
 
     return TextSpan(
       style: base,
       children: [
-        const TextSpan(text: 'Disarankan pesan '),
+        const TextSpan(text: 'Disarankan tambah '),
         TextSpan(
             text: '${d.restockQty} ${d.unit}',
             style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1138,6 +1132,12 @@ class _RecommendationCard extends StatelessWidget {
       ],
     );
   }
+
+  String get dateText {
+    final days = d.daysLeft;
+    if (days == null || days == 0) return 'hari ini';
+    return _long(_dayOffset(days));
+  }
 
   @override
   Widget build(BuildContext context) {

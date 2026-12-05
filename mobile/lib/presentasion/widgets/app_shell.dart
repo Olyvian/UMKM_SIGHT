@@ -20,6 +20,8 @@ class SoftCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double radius;
   final VoidCallback? onTap;
+  final Color? backgroundColor;
+  final Color? borderColor;
 
   const SoftCard({
     super.key,
@@ -27,13 +29,15 @@ class SoftCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(12),
     this.radius = 6,
     this.onTap,
+    this.backgroundColor,
+    this.borderColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
-    final surfaceColor = AppColors.surfaceOf(context);
-    final borderColor = AppColors.borderOf(context);
+    final surfaceColor = backgroundColor ?? AppColors.surfaceOf(context);
+    final borderColor = this.borderColor ?? AppColors.borderOf(context);
 
     return DecoratedBox(
       decoration: BoxDecoration(

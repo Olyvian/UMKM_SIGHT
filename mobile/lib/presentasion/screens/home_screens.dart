@@ -14,12 +14,7 @@ import 'analytics_screens.dart';
 import 'product_screens.dart';
 
 // ---------- Warna tambahan khusus halaman ini ----------
-const _kRestock = Color(0xFF9A3412);
-const _kRedText = Color(0xFFB91C1C);
-const _kRedBg = Color(0xFFFEE2E2);
-const _kOrangeBg = Color(0xFFFFE0CC);
-const _kInfoBar = Color(0xFFEFF2FB);
-const _kGreyText = Color(0xFF334155);
+const _kRedText = Color(0xFFB91C1C);
 
 const _months = [
   'Jan',
@@ -186,19 +181,25 @@ class _SoftCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
+  final Color? backgroundColor;
+  final Color? borderColor;
 
   const _SoftCard({
     required this.child,
     this.padding = const EdgeInsets.all(12),
     this.onTap,
+    this.backgroundColor,
+    this.borderColor,
   });
 
   @override
   Widget build(BuildContext context) {
     return SoftCard(
       padding: padding,
-      radius: 6,
+      radius: 8,
       onTap: onTap,
+      backgroundColor: backgroundColor,
+      borderColor: borderColor,
       child: child,
     );
   }
@@ -636,7 +637,8 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-// ---------- Kartu produk (Figma: Name + Pill, Meta, Progress Track) ----------
+// ---------- Kartu produk (beranda) ----------
+// Teks besar, status warna, dan prediksi stok habis yang mudah dibaca.
 class _ProductCard extends StatelessWidget {
   final ProductOverview product;
   const _ProductCard({required this.product});
@@ -646,14 +648,29 @@ class _ProductCard extends StatelessWidget {
     final style = _statusStyle(context, product.status);
     final textPrimary = AppColors.textPrimaryOf(context);
     final textMuted = AppColors.textSecondaryOf(context);
-    final trackBg = AppColors.surfaceSecondaryOf(context);
 
-    // Hitung rasio bar stok terhadap ambang batas (maks 1.0)
     final threshold = product.reorderThreshold > 0 ? product.reorderThreshold : 10;
-    final ratio = (product.currentStock / (threshold * 2)).clamp(0.06, 1.0);
+
+    int pct;
+    String pctLabel;
+    if (product.currentStock <= 0) {
+      pct = 0;
+      pctLabel = 'Habis';
+    } else if (product.currentStock <= threshold) {
+      pct = ((product.currentStock / threshold) * 100).round();
+      pctLabel = '$pct% sisa';
+    } else {
+      pct = 100;
+      pctLabel = 'Aman';
+    }
+
+    final needsAction = product.status == ProductStockStatus.outOfStock ||
+        product.status == ProductStockStatus.restock;
 
     return _SoftCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
+      backgroundColor: needsAction ? AppColors.warningBgOf(context) : null,
+      borderColor: needsAction ? AppColors.warningOf(context) : null,
       onTap: () => Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const ProductScreens()),
@@ -669,8 +686,8 @@ class _ProductCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                     color: textPrimary,
                   ),
                 ),
@@ -679,26 +696,112 @@ class _ProductCard extends StatelessWidget {
               _Pill(text: style.label, bg: style.bg, fg: style.fg),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Stok ${product.currentStock} ${product.unit}  •  ${_etaText(product)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: textMuted,
-            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${product.currentStock} ',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: product.currentStock <= 0
+                                  ? AppColors.dangerOf(context)
+                                  : textPrimary,
+                            ),
+                          ),
+                          TextSpan(
+                            text: product.unit,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _etaText(product),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: product.status == ProductStockStatus.outOfStock
+                            ? AppColors.dangerOf(context)
+                            : product.status == ProductStockStatus.restock
+                                ? AppColors.warningOf(context)
+                                : textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pctLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pctLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: product.currentStock <= 0
+                          ? AppColors.dangerOf(context)
+                          : product.status == ProductStockStatus.restock
+                              ? AppColors.warningOf(context)
+                              : AppColors.successOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: product.currentStock <= 0 ? 0.04 : ratio,
-              minHeight: 4,
-              backgroundColor: trackBg,
-              valueColor: AlwaysStoppedAnimation<Color>(style.fg),
+          if (needsAction) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProductScreens()),
+                ),
+                icon: const Icon(Icons.add_box_outlined, size: 16),
+                label: const Text(
+                  'Tambah stok masuk',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryOf(context),
+                  side: BorderSide(color: AppColors.primaryOf(context)),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -922,15 +1025,6 @@ String _etaText(ProductOverview product) {
   if (days == null) return 'Prediksi belum tersedia';
   if (days <= 0) return 'Habis: Hari ini';
   return 'Habis dlm $days hari';
-}
-
-IconData _etaIcon(ProductOverview product) {
-  final days = product.daysUntilStockout;
-  if (days == null) return Icons.info_outline;
-  if (days == 0) return Icons.event_busy_outlined;
-  if (days <= 3) return Icons.schedule;
-  if (days <= 7) return Icons.calendar_today_outlined;
-  return Icons.verified_outlined;
 }
 
 IconData _activityIcon(String movementType) {
