@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/widgets/profile_avatar.dart';
 import '../screens/analytics_screens.dart';
 import '../screens/home_screens.dart';
 import '../screens/product_screens.dart';
@@ -58,8 +59,7 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-/// Bar atas sesuai komponen `C / TopBar` di Figma:
-/// Kotak logo toko, label "TOKO UMKM", nama toko, lonceng, dan avatar inisial.
+/// Bar atas sesuai komponen `C / TopBar` di Figma.
 class AppTopBar extends StatelessWidget {
   const AppTopBar({super.key});
 
@@ -70,10 +70,6 @@ class AppTopBar extends StatelessWidget {
     final title = (storeName == null || storeName.trim().isEmpty)
         ? 'Toko Saya'
         : storeName;
-    final initial = (user?.name.trim().isNotEmpty ?? false)
-        ? user!.name.trim()[0].toUpperCase()
-        : 'O';
-
     final surfaceColor = AppColors.surfaceOf(context);
     final secondaryBg = AppColors.surfaceSecondaryOf(context);
     final textColor = AppColors.textPrimaryOf(context);
@@ -158,22 +154,10 @@ class AppTopBar extends StatelessWidget {
                 );
               },
               borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white,
-                  ),
-                ),
+              child: ProfileAvatar(
+                name: user?.name ?? '',
+                imageUrl: user?.avatarUrl,
+                size: 32,
               ),
             ),
           ],
