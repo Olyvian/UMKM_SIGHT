@@ -171,7 +171,7 @@ export function Paginasi({
 }
 
 export function Row({ children }: { children: React.ReactNode }) {
-  return <tr className="border-t border-border">{children}</tr>;
+  return <tr className="border-t border-border transition-colors hover:bg-bg/60">{children}</tr>;
 }
 
 export function Cell({

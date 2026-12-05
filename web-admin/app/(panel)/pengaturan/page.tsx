@@ -1,4 +1,5 @@
 import { Card, Cell, DataTable, PageHeader, Pemberitahuan, Row } from "@/components/ui";
+import { TombolKirim } from "@/components/tombol-kirim";
 import { formatWaktu } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ubahNama, ubahSandi } from "./actions";
@@ -71,7 +72,7 @@ export default async function PengaturanPage({
               <span className="text-xs font-medium text-muted">Nama tampilan</span>
               <input name="nama" required minLength={2} defaultValue={profil.data?.name ?? ""} className={INPUT} />
             </label>
-            <button type="submit" className={TOMBOL}>Simpan nama</button>
+            <TombolKirim className={TOMBOL} pending="Menyimpan…">Simpan nama</TombolKirim>
           </form>
         </Card>
 
@@ -85,7 +86,7 @@ export default async function PengaturanPage({
               <span className="text-xs font-medium text-muted">Ulangi kata sandi</span>
               <input name="ulang" type="password" required minLength={8} autoComplete="new-password" className={INPUT} />
             </label>
-            <button type="submit" className={TOMBOL}>Ganti kata sandi</button>
+            <TombolKirim className={TOMBOL} pending="Menyimpan…">Ganti kata sandi</TombolKirim>
           </form>
         </Card>
       </div>

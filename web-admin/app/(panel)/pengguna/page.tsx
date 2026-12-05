@@ -1,4 +1,6 @@
 import { Card, Cell, DataTable, PageHeader, Paginasi, Pemberitahuan, Pill, Row, type Nada } from "@/components/ui";
+import { TombolKirim } from "@/components/tombol-kirim";
+import { FormCari } from "@/components/form-cari";
 import { formatAngka, formatTanggal } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ubahPeran, ubahStatus } from "./actions";
@@ -71,29 +73,7 @@ export default async function PenggunaPage({
       <Pemberitahuan pesan={pemberitahuan} />
       {ok && !galat && <Pemberitahuan nada="success" pesan={[ok === "peran" ? "Peran akun diperbarui." : "Status akun diperbarui."]} />}
 
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-4">
-        <input
-          name="q"
-          defaultValue={kataCari}
-          placeholder="Cari nama pengguna"
-          className="h-10 w-80 rounded-lg border border-border bg-bg px-3 text-[13px] outline-none placeholder:text-tertiary focus:border-primary"
-        />
-        <select
-          name="peran"
-          defaultValue={peran}
-          className="h-10 rounded-lg border border-border bg-surface px-3 text-[13px] outline-none focus:border-primary"
-        >
-          <option value="">Peran: Semua</option>
-          <option value="OWNER">Pemilik toko</option>
-          <option value="ADMIN">Admin</option>
-        </select>
-        <button
-          type="submit"
-          className="h-10 rounded-lg bg-primary px-5 text-[13px] font-semibold text-white hover:bg-primary-dark"
-        >
-          Terapkan
-        </button>
-      </form>
+      <FormCari q={kataCari} peran={peran} />
 
       <Card
         title="Daftar akun"
@@ -126,17 +106,17 @@ export default async function PenggunaPage({
                         <input type="hidden" name="userId" value={p.id} />
                         <input type="hidden" name="role" value={p.role === "ADMIN" ? "OWNER" : "ADMIN"} />
                         <input type="hidden" name="kembali" value={kembaliKe} />
-                        <button type="submit" className={TOMBOL_AKSI}>
+                        <TombolKirim className={TOMBOL_AKSI} pending="Menyimpan…">
                           {p.role === "ADMIN" ? "Jadikan owner" : "Jadikan admin"}
-                        </button>
+                        </TombolKirim>
                       </form>
                       <form action={ubahStatus}>
                         <input type="hidden" name="userId" value={p.id} />
                         <input type="hidden" name="aktif" value={p.is_active ? "false" : "true"} />
                         <input type="hidden" name="kembali" value={kembaliKe} />
-                        <button type="submit" className={TOMBOL_AKSI}>
+                        <TombolKirim className={TOMBOL_AKSI} pending="Menyimpan…">
                           {p.is_active ? "Nonaktifkan" : "Aktifkan"}
-                        </button>
+                        </TombolKirim>
                       </form>
                     </div>
                   )}

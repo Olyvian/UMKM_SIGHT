@@ -1,4 +1,5 @@
-import { BarChart3, ShieldCheck } from "lucide-react";
+import { BarChart3 } from "lucide-react";
+import { FormLogin } from "@/components/form-login";
 import { login } from "./actions";
 
 const PESAN_ERROR: Record<string, string> = {
@@ -49,50 +50,13 @@ export default async function LoginPage({
           <p className="mt-2 text-[13px] text-muted">Gunakan akun admin yang diberikan tim.</p>
 
           {error && PESAN_ERROR[error] && (
-            <p className="mt-6 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger">
+            <p role="alert" className="mt-6 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger">
               {PESAN_ERROR[error]}
             </p>
           )}
 
-          <form action={login} className="mt-8 flex flex-col gap-5">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted">Email admin</span>
-              <input
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="admin@umkmsight.id"
-                className="h-[42px] rounded-lg border border-border bg-surface px-3 text-[13px] outline-none placeholder:text-tertiary focus:border-primary"
-              />
-            </label>
+          <FormLogin action={login} />
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted">Kata sandi</span>
-              <input
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                placeholder="••••••••••"
-                className="h-[42px] rounded-lg border border-border bg-surface px-3 text-[13px] outline-none placeholder:text-tertiary focus:border-primary"
-              />
-            </label>
-
-            <button
-              type="submit"
-              className="mt-2 h-[46px] rounded-lg bg-primary text-[13px] font-semibold text-white transition hover:bg-primary-dark"
-            >
-              Masuk
-            </button>
-          </form>
-
-          <div className="mt-6 flex items-center gap-2.5 rounded-lg bg-primary-soft px-4 py-3">
-            <ShieldCheck size={16} strokeWidth={1.7} className="text-primary" />
-            <p className="text-[11px] text-muted">
-              Akun admin dibuat oleh tim, bukan registrasi mandiri.
-            </p>
-          </div>
         </div>
       </section>
     </main>
