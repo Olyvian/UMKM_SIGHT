@@ -86,7 +86,7 @@ Aplikasi ini memakai Supabase sebagai database (PostgreSQL) dan sistem login. Se
    - tabel notifikasi: `notifications`, `device_tokens`,
    - view `product_overview` dan `store_summary`, serta fungsi RPC (`record_sale`, `record_stock_in`, `adjust_stock`, `restock_alert_candidates`, dll.),
    - aturan Row Level Security (RLS) dan hak akses tingkat kolom,
-   - bucket penyimpanan `product-images` untuk gambar produk.
+   - bucket `product-images` untuk gambar produk dan bucket public `profile-photos` untuk foto profil.
 4. Cek di **Table Editor**: tabel-tabel di atas harus sudah ada.
 
 Cukup satu file — tidak ada skrip lanjutan yang perlu dijalankan untuk instalasi baru.
@@ -95,12 +95,16 @@ Skrip aman dijalankan ulang dan bisa dipakai untuk project baru maupun project y
 
 Khusus database yang masih memakai `record_sale` versi lama (belum punya parameter tanggal transaksi), jalankan sekali [`supabase/migration_record_sale_date.sql`](supabase/migration_record_sale_date.sql). Instalasi baru **tidak perlu** skrip itu karena `schema.sql` sudah memuat versi terbarunya. Tanpa itu, tombol **Catat Penjualan** tetap bisa dipakai, tetapi tanggal yang dipilih pengguna diabaikan server dan aplikasi menampilkan pesan agar skrip migrasi dijalankan.
 
+Project lama yang sudah menggunakan database bersama perlu diperbarui melalui alur perubahan skema di atas: setelah disetujui pemilik, satu orang menjalankan [`supabase/migration_profile_store_media.sql`](supabase/migration_profile_store_media.sql) di SQL Editor. Skrip ini menambah kolom kategori toko dan path foto profil beserta bucket/policy Storage. Foto pada bucket ini dapat dilihat siapa pun yang memiliki URL; jangan unggah foto sensitif.
+
 ### 1.3 Atur login email
 
 Buka **Authentication → Sign In / Providers** (nama menu bisa sedikit berbeda antar versi dashboard), pilih **Email**, lalu:
 
 - Untuk **pengembangan**: matikan **Confirm email** agar pengguna yang baru mendaftar langsung masuk.
 - Untuk **produksi**: biarkan aktif. Setelah daftar, aplikasi akan memberi tahu pengguna untuk memverifikasi email dulu. Email verifikasi dikirim oleh Supabase (batas pengiriman email bawaan cukup kecil, siapkan SMTP sendiri bila dipakai sungguhan).
+
+Perubahan email akun mengikuti pengaturan **Secure email change** pada provider Email. Secara default, Supabase meminta konfirmasi melalui email lama dan baru; jika pengaturan tersebut dinonaktifkan, konfirmasi hanya dikirim ke email baru. Tautan perubahan email menggunakan Site URL/redirect yang dikonfigurasi di Supabase.
 
 ### 1.4 Ambil URL dan key
 
