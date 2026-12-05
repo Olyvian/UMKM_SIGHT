@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
+import '../../features/products/data/models/supplier_option.dart';
 
 // =====================================================================
 // Form "Catat Stok Masuk" dalam bentuk bottom sheet.
@@ -31,21 +32,30 @@ class StockInProduct {
   final String? id;
   final String name, unit;
   final int? suggested; // jumlah saran dari prediksi (opsional)
+  final int? currentStock;
 
   const StockInProduct({
     this.id,
     required this.name,
     required this.unit,
     this.suggested,
+    this.currentStock,
   });
 }
 
 /// Isi form stok masuk yang sudah divalidasi.
 class StockInResult {
-  const StockInResult({required this.product, required this.quantity});
+  const StockInResult({
+    required this.product,
+    required this.quantity,
+    this.supplierId,
+    this.note,
+  });
 
   final StockInProduct product;
   final int quantity;
+  final String? supplierId;
+  final String? note;
 }
 
 /// Menampilkan form stok masuk. Jika [products] berisi lebih dari satu,
@@ -55,6 +65,8 @@ class StockInResult {
 Future<StockInResult?> showStockInSheet(
   BuildContext context, {
   required List<StockInProduct> products,
+  List<SupplierOption> suppliers = const [],
+  bool includePurchaseDetails = false,
   int initialIndex = 0,
 }) {
   return showModalBottomSheet<StockInResult>(
@@ -64,15 +76,26 @@ Future<StockInResult?> showStockInSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) =>
-        _StockInSheet(products: products, initialIndex: initialIndex),
+    builder: (_) => _StockInSheet(
+      products: products,
+      suppliers: suppliers,
+      includePurchaseDetails: includePurchaseDetails,
+      initialIndex: initialIndex,
+    ),
   );
 }
 
 class _StockInSheet extends StatefulWidget {
   final List<StockInProduct> products;
+  final List<SupplierOption> suppliers;
+  final bool includePurchaseDetails;
   final int initialIndex;
-  const _StockInSheet({required this.products, required this.initialIndex});
+  const _StockInSheet({
+    required this.products,
+    required this.suppliers,
+    required this.includePurchaseDetails,
+    required this.initialIndex,
+  });
 
   @override
   State<_StockInSheet> createState() => _StockInSheetState();
@@ -81,6 +104,8 @@ class _StockInSheet extends StatefulWidget {
 class _StockInSheetState extends State<_StockInSheet> {
   late int _index = widget.initialIndex;
   late final TextEditingController _ctrl;
+  late final TextEditingController _noteCtrl;
+  String? _supplierId;
   int _qty = 1;
   bool _showError = false;
 
@@ -91,11 +116,13 @@ class _StockInSheetState extends State<_StockInSheet> {
     super.initState();
     _qty = _product.suggested ?? 1;
     _ctrl = TextEditingController(text: '$_qty');
+    _noteCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
     _ctrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
@@ -116,7 +143,15 @@ class _StockInSheetState extends State<_StockInSheet> {
       setState(() => _showError = true);
       return;
     }
-    Navigator.pop(context, StockInResult(product: _product, quantity: _qty));
+    Navigator.pop(
+      context,
+      StockInResult(
+        product: _product,
+        quantity: _qty,
+        supplierId: _supplierId,
+        note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+      ),
+    );
   }
 
   @override
@@ -124,9 +159,10 @@ class _StockInSheetState extends State<_StockInSheet> {
     final suggested = _product.suggested;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -153,6 +189,39 @@ class _StockInSheetState extends State<_StockInSheet> {
                   style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
               const SizedBox(height: 18),
 
+              if (widget.includePurchaseDetails) ...[
+                const Text('Tanggal pencatatan',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted)),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.chip,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.schedule_rounded,
+                          size: 18, color: AppColors.primary),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Otomatis saat stok disimpan',
+                          style: TextStyle(
+                              fontSize: 14, color: AppColors.textDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+
               // ----- Produk -----
               const Text('Produk',
                   style: TextStyle(
@@ -166,14 +235,14 @@ class _StockInSheetState extends State<_StockInSheet> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.chip,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: widget.products.length > 1
                     ? DropdownButtonHideUnderline(
                         child: DropdownButton<int>(
                           value: _index,
                           isExpanded: true,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(6),
                           icon: const Icon(Icons.keyboard_arrow_down_rounded,
                               color: AppColors.textMuted),
                           items: [
@@ -204,7 +273,46 @@ class _StockInSheetState extends State<_StockInSheet> {
                                 color: AppColors.textDark)),
                       ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
+              if (widget.includePurchaseDetails) ...[
+                const Text('Pemasok (opsional)',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted)),
+                const SizedBox(height: 6),
+                DropdownButtonFormField<String?>(
+                  initialValue: _supplierId,
+                  isExpanded: true,
+                  decoration: _fieldDecoration(),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Pilih pemasok'),
+                    ),
+                    for (final supplier in widget.suppliers)
+                      DropdownMenuItem<String?>(
+                        value: supplier.id,
+                        child: Text(
+                          supplier.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _supplierId = value),
+                ),
+                if (widget.suppliers.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Belum ada pemasok terdaftar; stok tetap bisa dicatat.',
+                      style:
+                          TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  ),
+                const SizedBox(height: 14),
+              ],
 
               // ----- Jumlah -----
               const Text('Jumlah masuk',
@@ -222,6 +330,7 @@ class _StockInSheetState extends State<_StockInSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('stock-in-quantity'),
                       controller: _ctrl,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -244,7 +353,7 @@ class _StockInSheetState extends State<_StockInSheet> {
                         contentPadding:
                             const EdgeInsets.symmetric(vertical: 14),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(6),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -269,8 +378,8 @@ class _StockInSheetState extends State<_StockInSheet> {
                   onTap: () => _setQty(suggested),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: const Color(0xFFE0E7FF),
                       borderRadius: BorderRadius.circular(12),
@@ -291,6 +400,52 @@ class _StockInSheetState extends State<_StockInSheet> {
                   ),
                 ),
               ],
+              const SizedBox(height: 14),
+              if (_product.currentStock != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.chip,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Stok saat ini: ${_product.currentStock} ${_product.unit}',
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.textMuted),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Stok setelah masuk: ${_product.currentStock! + _qty} ${_product.unit}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (widget.includePurchaseDetails) ...[
+                const Text('Catatan (opsional)',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _noteCtrl,
+                  maxLines: 2,
+                  decoration: _fieldDecoration(
+                    hintText: 'Tambahkan catatan penerimaan barang',
+                  ),
+                ),
+              ],
               const SizedBox(height: 22),
               FilledButton(
                 onPressed: _save,
@@ -302,13 +457,34 @@ class _StockInSheetState extends State<_StockInSheet> {
                   textStyle: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w600),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18)),
+                      borderRadius: BorderRadius.circular(6)),
                 ),
                 child: const Text('Simpan'),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({String? hintText}) {
+    return InputDecoration(
+      hintText: hintText,
+      filled: true,
+      fillColor: AppColors.chip,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
     );
   }
