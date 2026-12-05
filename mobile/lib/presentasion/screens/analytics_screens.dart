@@ -76,6 +76,7 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
   Forecast? _currentForecast;
   List<double> _actualSales = [0, 0, 0, 0, 0, 0, 0];
   bool _loadingForecast = false;
+  bool _predicting = false;
 
   @override
   void initState() {
@@ -152,6 +153,47 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
         _loadingForecast = false;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _runLivePrediction() async {
+    if (_products.isEmpty || _predicting) return;
+    final product = _products[_productIdx];
+
+    setState(() => _predicting = true);
+    try {
+      final forecastRepo = context.read<ForecastRepository>();
+      final forecast = await forecastRepo.predictOnDemand(
+        productId: product.id,
+        stockCode: product.stockCode,
+        currentStock: product.currentStock,
+        horizonDays: _horizon,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _currentForecast = forecast;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Prediksi $_horizon hari untuk ${product.name} diperbarui.',
+          ),
+          backgroundColor: AppColors.primaryOf(context),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _predicting = false);
+      }
     }
   }
 
@@ -361,6 +403,34 @@ class _AnalyticsScreensState extends State<AnalyticsScreens> {
                 setState(() => _horizon = h);
                 await _loadForecastForProduct(_products[_productIdx]);
               },
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed:
+                  (_predicting || _loadingForecast) ? null : _runLivePrediction,
+              icon: _predicting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_graph_rounded, size: 18),
+              label: Text(
+                _predicting
+                    ? 'Memproses prediksi $_horizon hari...'
+                    : 'Prediksi Sekarang ($_horizon hr)',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryOf(context),
+                side: BorderSide(color: AppColors.primaryOf(context)),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 14),

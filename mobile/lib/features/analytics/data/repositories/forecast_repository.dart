@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/config/ml_api_config.dart';
 import '../models/forecast_model.dart';
 
 /// Kegagalan yang pesannya sudah siap ditampilkan ke pengguna.
@@ -22,9 +27,14 @@ class ForecastFailure implements Exception {
 ///   - Lempar [ForecastFailure] untuk semua kegagalan yang bisa ditampilkan.
 ///   - Kode Supabase yang penting diterjemahkan ke pesan Indonesia.
 class ForecastRepository {
-  ForecastRepository({required SupabaseClient client}) : _client = client;
+  ForecastRepository({
+    required SupabaseClient client,
+    http.Client? httpClient,
+  })  : _client = client,
+        _httpClient = httpClient ?? http.Client();
 
   final SupabaseClient _client;
+  final http.Client _httpClient;
 
   // -------------------------------------------------------------------------
   // Query utama
@@ -184,6 +194,167 @@ class ForecastRepository {
     } on FormatException catch (error) {
       throw ForecastFailure('Data prediksi tidak sesuai: ${error.message}');
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Prediksi real-time (FastAPI POST /predict)
+  // -------------------------------------------------------------------------
+
+  /// Memanggil endpoint `POST /predict` pada FastAPI ML Service secara
+  /// langsung (on-demand) untuk [horizonDays] (7, 14, atau 30 hari).
+  ///
+  /// Bila riwayat penjualan di Supabase sudah >= 28 hari, data riwayat dikirim
+  /// langsung agar memakai transaksi terbaru; jika kurang, `history` tidak
+  /// dikirim agar layanan ML dapat memakai model registry SKU bila tersedia.
+  Future<Forecast> predictOnDemand({
+    required String productId,
+    required String stockCode,
+    required int currentStock,
+    int horizonDays = 7,
+    int leadTimeDays = 3,
+    String? baseUrlOverride,
+  }) async {
+    final rawBase = (baseUrlOverride ?? MlApiConfig.normalizedBaseUrl).trim();
+    final baseUrl = rawBase.endsWith('/')
+        ? rawBase.substring(0, rawBase.length - 1)
+        : rawBase;
+
+    if (baseUrl.isEmpty) {
+      throw const ForecastFailure(
+        'URL server ML belum diatur. Tambahkan ML_API_URL di env.json.',
+      );
+    }
+
+    final history = await _fetchHistoryPoints(productId, days: 90);
+    final payload = <String, dynamic>{
+      'product_id': stockCode,
+      'horizon_days': horizonDays,
+      'current_stock': currentStock.toDouble(),
+      'lead_time_days': leadTimeDays,
+      if (history.length >= 28) 'history': history,
+    };
+
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.parse('$baseUrl/predict'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (response.statusCode != 200) {
+        throw ForecastFailure(
+          'Server ML mengembalikan status ${response.statusCode}.',
+        );
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final status = data['status'] as String? ?? 'ok';
+      if (status != 'ok') {
+        throw ForecastFailure(
+          data['message'] as String? ??
+              'Data penjualan belum mencukupi (minimal 28 hari) untuk produk ini.',
+        );
+      }
+
+      return _mapPredictResponse(productId: productId, data: data);
+    } on ForecastFailure {
+      rethrow;
+    } on TimeoutException {
+      throw const ForecastFailure(
+        'Waktu tunggu ke server ML habis. Pastikan ml-service sedang berjalan.',
+      );
+    } on http.ClientException {
+      throw ForecastFailure(
+        'Tidak dapat terhubung ke server ML ($baseUrl). Pastikan ml-service aktif.',
+      );
+    } on FormatException catch (error) {
+      throw ForecastFailure('Respons server ML tidak valid: ${error.message}');
+    } catch (error) {
+      throw ForecastFailure('Gagal menjalankan prediksi: $error');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchHistoryPoints(
+    String productId, {
+    int days = 90,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final startDate = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: days - 1));
+
+      final rows = await _client
+          .from('stock_movements')
+          .select('quantity, created_at')
+          .eq('product_id', productId)
+          .eq('movement_type', 'OUT')
+          .gte('created_at', startDate.toUtc().toIso8601String());
+
+      final dailyMap = <String, double>{};
+      for (final r in (rows as List)) {
+        final dt = DateTime.parse(r['created_at'] as String).toLocal();
+        final key =
+            '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+        final qty = (r['quantity'] as num).toDouble();
+        dailyMap[key] = (dailyMap[key] ?? 0.0) + qty;
+      }
+
+      final keys = dailyMap.keys.toList()..sort();
+      return keys
+          .map((date) => {'date': date, 'quantity': dailyMap[date]!})
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Forecast _mapPredictResponse({
+    required String productId,
+    required Map<String, dynamic> data,
+  }) {
+    final predictions = (data['predictions'] as List<dynamic>? ?? const [])
+        .map((item) {
+          final p = item as Map<String, dynamic>;
+          return ForecastDetail(
+            forecastDate: DateTime.parse(p['date'] as String),
+            predictedQty: (p['predicted_qty'] as num).toDouble(),
+            lowerBound: (p['lower_bound'] as num?)?.toDouble(),
+            upperBound: (p['upper_bound'] as num?)?.toDouble(),
+          );
+        })
+        .toList();
+
+    final stockout = data['stockout'] as Map<String, dynamic>? ?? const {};
+    final metrics = data['metrics'] as Map<String, dynamic>? ?? const {};
+    final modelName = data['model'] as String?;
+    final trainedAtRaw = data['trained_at'] as String?;
+    final pipelineVersion = data['pipeline_version'] as String? ?? 'live';
+
+    return Forecast(
+      id: 'live-${DateTime.now().millisecondsSinceEpoch}',
+      productId: productId,
+      horizonDays: (data['horizon_days'] as num?)?.toInt() ?? predictions.length,
+      generatedAt: DateTime.now(),
+      daysUntilStockout: (stockout['days_until_stockout'] as num?)?.toInt(),
+      avgDailyDemand: (data['avg_daily_demand'] as num?)?.toDouble(),
+      mlModel: modelName == null
+          ? null
+          : MlModel(
+              id: 'live-model',
+              name: modelName,
+              version: pipelineVersion,
+              algorithm: modelName,
+              mape: (metrics['mape'] as num?)?.toDouble(),
+              rmse: (metrics['rmse'] as num?)?.toDouble(),
+              mae: (metrics['mae'] as num?)?.toDouble(),
+              trainedAt: trainedAtRaw == null
+                  ? null
+                  : DateTime.tryParse(trainedAtRaw)?.toLocal(),
+            ),
+      details: predictions,
+    );
   }
 
   // -------------------------------------------------------------------------
