@@ -1,4 +1,3 @@
-import { Clock } from "lucide-react";
 import { Card, Cell, DataTable, PageHeader, Pemberitahuan, Pill, Row, StatCard } from "@/components/ui";
 import { formatDesimal, formatPersen, formatWaktu } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +30,6 @@ export default async function ModelPage() {
   const dilatih = models.filter((m) => m.trained_at !== null);
   const tren = dilatih.filter((m) => m.mape !== null).slice(0, 5).reverse();
   const maksMape = Math.max(TARGET_MAPE, ...tren.map((m) => m.mape ?? 0));
-  const terakhirLatih = dilatih[0];
 
   return (
     <>
@@ -115,24 +113,6 @@ export default async function ModelPage() {
           </DataTable>
         </Card>
 
-        <Card title="Latih ulang model" subtitle="">
-          <p className="text-xs leading-relaxed text-muted">
-            Model baru hanya diaktifkan otomatis bila MAPE ≤ {TARGET_MAPE}%.
-          </p>
-          <button
-            type="button"
-            disabled
-            className="mt-5 h-11 w-full cursor-not-allowed rounded-lg bg-primary/40 text-[13px] font-semibold text-white"
-          >
-            Latih ulang sekarang
-          </button>
-          <div className="mt-3 flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2.5 text-[11px] text-muted">
-            <Clock size={15} strokeWidth={1.7} className="shrink-0 text-primary" />
-            {terakhirLatih
-              ? `Pelatihan terakhir ${formatWaktu(terakhirLatih.trained_at)}`
-              : "Belum pernah dilatih. Endpoint pelatihan belum tersedia."}
-          </div>
-        </Card>
       </div>
     </>
   );
