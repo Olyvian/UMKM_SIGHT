@@ -1,5 +1,5 @@
 # Dependensi ML service UMKM Sight
-# Python >= 3.10 (diuji pada 3.14)
+# Python >= 3.10
 #
 # Pasang dengan:
 #   python -m pip install -r requirements.txt
@@ -13,7 +13,9 @@ pytest>=7.4
 # Sinkronisasi hasil pipeline ke Supabase (modul supabase_sync)
 supabase>=2.0
 
-# Opsional - untuk tahap berikutnya (REST API layanan prediksi)
-# fastapi>=0.110
-# uvicorn>=0.29
-# pydantic>=2.6
+# REST API layanan prediksi (FastAPI)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+python-dotenv>=1.0
+httpx>=0.27
