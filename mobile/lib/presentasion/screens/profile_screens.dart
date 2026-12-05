@@ -608,6 +608,17 @@ class _ProfileBar extends StatelessWidget {
             icon: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 22),
           ),
           const SizedBox(width: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/images/logo.png',
+              width: 28,
+              height: 28,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text('Profil & Pengaturan',
                 maxLines: 1,

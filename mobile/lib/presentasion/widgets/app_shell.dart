@@ -137,18 +137,28 @@ class _AppTopBarState extends State<AppTopBar> {
         bottom: false,
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: secondaryBg,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.storefront_rounded,
-                color: primaryColor,
-                size: 20,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/images/logo.png',
+                width: 36,
+                height: 36,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: secondaryBg,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.storefront_rounded,
+                    color: primaryColor,
+                    size: 20,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),

@@ -21,10 +21,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
   NotificationFilter _filter = NotificationFilter.all;
   bool _markingAll = false;
 
-  // Notifikasi yang baru saja di-restock sampai stok aman. Hanya item ini yang
-  // dihapus dari daftar aktif (bukan semua notifikasi yang stoknya kebetulan aman).
-  final Set<String> _resolvedIds = <String>{};
-
   @override
   void initState() {
     super.initState();
@@ -108,7 +104,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
       final isOut = after <= 0;
 
       if (isSafe) {
-        _resolvedIds.add(item.id);
         await _repository.markAsRead(item.id);
         if (!mounted) return;
         await _reload();
@@ -116,7 +111,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         await _showSuccessDialog(
           title: 'Stok berhasil diperbarui',
           message:
-              '${item.productName ?? 'Produk'} sekarang $after ${item.productUnit ?? 'pcs'} (di atas batas minimum $minStock). Notifikasi produk ini dihapus dari daftar aktif.',
+              '${item.productName ?? 'Produk'} sekarang $after ${item.productUnit ?? 'pcs'} (di atas batas minimum $minStock). Produk ini sudah aman dan dihapus dari notifikasi.',
           icon: Icons.check_circle_rounded,
           color: AppColors.success,
         );
@@ -219,7 +214,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
         foregroundColor: textColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text('Notifikasi'),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/images/logo.png',
+                width: 26,
+                height: 26,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text('Notifikasi'),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: _markingAll ? null : _markAllRead,
@@ -248,10 +259,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   );
                 }
 
-                // Hanya notifikasi yang baru di-restock sampai stok aman yang
-                // dihapus dari daftar aktif; datanya tetap tersimpan di database.
+                // Tanpa riwayat: hanya tampilkan notifikasi produk yang stoknya
+                // masih di bawah/sama dengan batas minimum. Begitu produk aman,
+                // notifikasinya hilang dari daftar.
                 final items = (snapshot.data ?? const <NotificationItem>[])
-                    .where((item) => !_resolvedIds.contains(item.id))
+                    .where((item) => !item.isStockSafe)
                     .toList();
                 if (items.isEmpty) {
                   return _MessageState(

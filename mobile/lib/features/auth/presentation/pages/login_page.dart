@@ -7,9 +7,9 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../bloc/auth_bloc.dart';
+import '../widgets/auth_hero.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/auth_text_field.dart';
-import '../widgets/brand_logo.dart';
 import '../widgets/info_note.dart';
 import '../widgets/primary_button.dart';
 
@@ -59,30 +59,24 @@ class _LoginPageState extends State<LoginPage> {
           ..showSnackBar(SnackBar(content: Text(state.errorMessage!)));
       },
       child: AuthScaffold(
+        hero: const AuthHero(
+          title: 'Selamat datang kembali',
+          subtitle:
+              'Masuk untuk mengelola stok dan melihat prediksi kebutuhan toko.',
+        ),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 8),
-              const BrandLogo(),
-              const SizedBox(height: 48),
               Text(
-                'Selamat datang kembali',
-                style: textTheme.headlineMedium?.copyWith(
+                'Masuk ke akunmu',
+                style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
+                  letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Masuk untuk mengelola stok dan melihat prediksi kebutuhan toko.',
-                style: textTheme.bodyLarge?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 36),
+              const SizedBox(height: 20),
               AuthTextField(
                 label: 'Email Toko',
                 hint: 'nama@tokoberkah.com',

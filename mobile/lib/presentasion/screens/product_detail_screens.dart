@@ -513,6 +513,17 @@ class _DetailBar extends StatelessWidget {
                 color: AppColors.textDark, size: 26),
           ),
           const SizedBox(width: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/images/logo.png',
+              width: 28,
+              height: 28,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          const SizedBox(width: 8),
           const Expanded(
             child: Text('Detail Produk',
                 maxLines: 1,

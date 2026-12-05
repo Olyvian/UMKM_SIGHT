@@ -7,9 +7,9 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../bloc/auth_bloc.dart';
+import '../widgets/auth_hero.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/auth_text_field.dart';
-import '../widgets/brand_logo.dart';
 import '../widgets/info_note.dart';
 import '../widgets/password_strength_bar.dart';
 import '../widgets/primary_button.dart';
@@ -87,76 +87,27 @@ class _RegisterPageState extends State<RegisterPage> {
           ..showSnackBar(SnackBar(content: Text(state.errorMessage!)));
       },
       child: AuthScaffold(
+        hero: AuthHero(
+          title: 'Buat Akun UMKM Sight',
+          subtitle:
+              'Mulai pantau risiko stok habis dengan prediksi cerdas.',
+          onBack: isSubmitting ? null : () => context.go(AppRoutes.login),
+        ),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Baris atas: tombol kembali + logo di tengah.
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Kembali ke halaman masuk',
-                      onPressed: isSubmitting
-                          ? null
-                          : () => context.go(AppRoutes.login),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
-                    ),
-                  ),
-                  const BrandLogo(size: 40),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppColors.chipFill,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.verified_outlined,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Akses Cepat & Prediksi Akurat',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
               Text(
-                'Buat Akun UMKM Sight',
-                style: textTheme.headlineMedium?.copyWith(
+                'Daftar akun toko',
+                style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
+                  letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Mulai pantau risiko stok habis dengan prediksi cerdas.',
-                style: textTheme.bodyLarge?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               const _FeatureHighlight(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               AuthTextField(
                 label: 'Nama lengkap',
                 hint: 'Budi Santoso',

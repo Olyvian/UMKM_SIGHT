@@ -67,6 +67,14 @@ class NotificationItem {
     );
   }
 
+  /// `true` bila stok produk sudah aman (di atas ambang batas minimum).
+  /// Notifikasi produk seperti ini tidak ditampilkan lagi di Pusat Notifikasi.
+  bool get isStockSafe =>
+      productId != null &&
+      currentStock != null &&
+      reorderThreshold != null &&
+      currentStock! > reorderThreshold!;
+
   /// `true` bila notifikasi bisa ditindaklanjuti dengan "Catat Restock".
   bool get canRestock =>
       productId != null && type != NotificationType.weeklyReport;
