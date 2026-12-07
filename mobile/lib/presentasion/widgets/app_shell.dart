@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../screens/analytics_screens.dart';
 import '../screens/home_screens.dart';
+import '../screens/notifications_page.dart';
 import '../screens/product_screens.dart';
 import '../screens/profile_screens.dart';
 import '../screens/transaction_screens.dart';
@@ -56,8 +58,38 @@ class SoftCard extends StatelessWidget {
 
 /// Bar atas sesuai komponen `C / TopBar` di Figma:
 /// Kotak logo toko, label "TOKO UMKM", nama toko, lonceng, dan avatar inisial.
-class AppTopBar extends StatelessWidget {
+class AppTopBar extends StatefulWidget {
   const AppTopBar({super.key});
+
+  @override
+  State<AppTopBar> createState() => _AppTopBarState();
+}
+
+class _AppTopBarState extends State<AppTopBar> {
+  int _unreadCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnreadCount();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    final authUser = Supabase.instance.client.auth.currentUser;
+    if (authUser == null) return;
+
+    try {
+      final res = await Supabase.instance.client
+          .from('notifications')
+          .select('id')
+          .eq('user_id', authUser.id)
+          .eq('is_read', false);
+      final count = (res as List).length;
+      if (mounted) setState(() => _unreadCount = count);
+    } catch (_) {
+      // Gagal ambil count: biarkan 0
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,16 +163,52 @@ class AppTopBar extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: Icon(
-                Icons.notifications_none_rounded,
-                color: mutedColor,
-                size: 20,
-              ),
-              onPressed: () {},
-              tooltip: 'Notifikasi',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            Stack(
+              children: [
+                IconButton(
+                  icon: Icon(
+                    Icons.notifications_none_rounded,
+                    color: _unreadCount > 0 ? primaryColor : mutedColor,
+                    size: 20,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationsPage(),
+                      ),
+                    ).then((_) => _loadUnreadCount());
+                  },
+                  tooltip: 'Notifikasi',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                if (_unreadCount > 0)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerOf(context),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        _unreadCount > 9 ? '9+' : '$_unreadCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(width: 6),
             InkWell(
@@ -206,6 +274,9 @@ class AppBottomNav extends StatelessWidget {
       case 3:
         page = const AnalyticsScreens();
         break;
+      case 4:
+        page = const NotificationsPage();
+        break;
       default:
         return;
     }
@@ -268,6 +339,16 @@ class AppBottomNav extends StatelessWidget {
               selectedIcon:
                   Icon(Icons.bar_chart_rounded, color: activeColor, size: 20),
               label: 'Analitik',
+            ),
+            NavigationDestination(
+              icon: Icon(
+                Icons.notifications_none_rounded,
+                color: unselectedColor,
+                size: 20,
+              ),
+              selectedIcon:
+                  Icon(Icons.notifications_rounded, color: activeColor, size: 20),
+              label: 'Notifikasi',
             ),
           ],
         ),

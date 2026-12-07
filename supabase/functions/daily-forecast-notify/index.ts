@@ -131,6 +131,26 @@ Deno.serve(async (req) => {
   const dryRun = body?.dry_run === true;
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const notificationId = typeof body?.notification_id === "string" ? body.notification_id : null;
+  if (notificationId) {
+    const { data: n, error: nError } = await supabase.from("notifications").select("id,user_id,product_id,type,title,message").eq("id", notificationId).single();
+    if (nError || !n) return json({ error: nError?.message ?? "Notification not found" }, 404);
+    const accessToken = dryRun ? null : await getFcmAccessToken();
+    if (!accessToken) return json({ ok: true, pushed: 0, pushSkipped: 1 });
+    const { data: tokens } = await supabase.from("device_tokens").select("fcm_token").eq("user_id", n.user_id);
+    let pushed = 0;
+    let pushSkipped = 0;
+    for (const row of (tokens ?? []) as Array<{ fcm_token: string }>) {
+      const result = await sendFcm(accessToken, row.fcm_token, {
+        title: n.title, body: n.message,
+        data: { notification_id: n.id, product_id: n.product_id ?? "", type: n.type },
+      });
+      if (result.ok) pushed++; else pushSkipped++;
+    }
+    return json({ ok: true, pushed, pushSkipped });
+  }
+
   const maxAgeHours = Number(Deno.env.get("FORECAST_MAX_AGE_HOURS") ?? "24");
   const dedupeHours = Number(Deno.env.get("NOTIFY_DEDUPE_HOURS") ?? "24");
   const dedupeSince = new Date(Date.now() - dedupeHours * 60 * 60 * 1000).toISOString();

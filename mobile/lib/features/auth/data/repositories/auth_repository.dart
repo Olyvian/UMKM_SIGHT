@@ -1,7 +1,9 @@
 import 'dart:io' show SocketException;
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
+import '../../../../core/services/push_notification_service.dart';
 import '../../../../core/storage/session_storage.dart';
 import '../models/user_model.dart';
 
@@ -85,6 +87,7 @@ class AuthRepository {
       if (authUser == null) {
         throw const AuthFailure('Email atau kata sandi salah.');
       }
+      await saveFcmToken();
       return await _resolveUser(authUser);
     } catch (e) {
       throw _failure(e, fallback: 'Masuk gagal. Coba lagi.');
@@ -118,6 +121,7 @@ class AuthRepository {
       if (res.session == null) {
         throw const AuthEmailVerificationRequired();
       }
+      await saveFcmToken();
       return await _resolveUser(authUser);
     } catch (e) {
       throw _failure(e, fallback: 'Pendaftaran gagal. Coba lagi.');
@@ -125,6 +129,9 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    try {
+      await PushNotificationService.instance.removeFcmToken();
+    } catch (_) {}
     try {
       await _auth.signOut();
     } catch (_) {
@@ -134,6 +141,24 @@ class AuthRepository {
       } catch (_) {}
     }
     await _storage.clear();
+  }
+
+  /// Simpan FCM token ke tabel `device_tokens` setelah login/registrasi.
+  Future<void> saveFcmToken() async {
+    final authUser = _auth.currentUser;
+    if (authUser == null) return;
+
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) return;
+
+      await _client.from('device_tokens').upsert(
+        {'fcm_token': token, 'platform': 'android'},
+        onConflict: 'fcm_token',
+      );
+    } catch (_) {
+      // Gagal simpan token: tidak blokir alur login.
+    }
   }
 
   /// Mengirim tautan reset kata sandi ke [email].

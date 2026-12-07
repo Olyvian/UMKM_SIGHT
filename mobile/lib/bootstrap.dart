@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, SignOutScope;
 
@@ -18,6 +19,7 @@ import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/dashboard/data/repositories/dashboard_repository.dart';
 import 'features/products/data/repositories/product_repository.dart';
+import 'core/services/push_notification_service.dart';
 
 /// Inisialisasi bersama untuk semua entry point.
 ///
@@ -36,6 +38,12 @@ Future<void> bootstrap({bool resetSession = false}) async {
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
   );
+
+  // Inisialisasi Firebase untuk push notification (FCM).
+  await Firebase.initializeApp();
+
+  // Inisialisasi Firebase Cloud Messaging untuk push notification otomatis.
+  await PushNotificationService.instance.init();
 
   final startAtPasswordReset = await _recoverPasswordResetLink();
 
