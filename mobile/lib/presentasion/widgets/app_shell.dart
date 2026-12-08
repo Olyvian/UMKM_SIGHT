@@ -61,7 +61,8 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-/// Bar atas sesuai komponen `C / TopBar` di Figma.
+/// Bar atas sesuai komponen `C / TopBar` di Figma:
+/// Kotak logo toko, label "TOKO UMKM", nama toko, lonceng, dan avatar inisial.
 class AppTopBar extends StatefulWidget {
   const AppTopBar({super.key});
 
@@ -197,7 +198,7 @@ class _AppTopBarState extends State<AppTopBar> {
                 IconButton(
                   icon: Icon(
                     Icons.notifications_none_rounded,
-                    color: mutedColor,
+                    color: unreadCount > 0 ? primaryColor : mutedColor,
                     size: 20,
                   ),
                   onPressed: _openNotifications,
@@ -283,6 +284,9 @@ class AppBottomNav extends StatelessWidget {
       case 3:
         page = const AnalyticsScreens();
         break;
+      case 4:
+        page = const NotificationsPage();
+        break;
       default:
         return;
     }
@@ -345,6 +349,16 @@ class AppBottomNav extends StatelessWidget {
               selectedIcon:
                   Icon(Icons.bar_chart_rounded, color: activeColor, size: 20),
               label: 'Analitik',
+            ),
+            NavigationDestination(
+              icon: Icon(
+                Icons.notifications_none_rounded,
+                color: unselectedColor,
+                size: 20,
+              ),
+              selectedIcon:
+                  Icon(Icons.notifications_rounded, color: activeColor, size: 20),
+              label: 'Notifikasi',
             ),
           ],
         ),

@@ -24,6 +24,11 @@ dependencies:
   # Tautan reset kata sandi dari email (sudah ikut supabase_flutter)
   app_links: ^7.2.2
 
+  # Firebase Cloud Messaging (push notification otomatis)
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.1
+  flutter_local_notifications: ^18.0.1
+
   # UI
   google_fonts: ^6.2.1
   image_picker: ^1.1.2
