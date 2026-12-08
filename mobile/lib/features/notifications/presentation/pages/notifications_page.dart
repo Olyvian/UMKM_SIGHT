@@ -469,7 +469,9 @@ class _NotificationCard extends StatelessWidget {
                             child: Text(badgeLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: style.fg)),
                           ),
                           const SizedBox(width: 8),
-                          Text(_timeAgo(item.sentAt), style: TextStyle(fontSize: 11, color: muted)),
+                          Flexible(
+                            child: Text(_timeAgo(item.sentAt), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: muted)),
+                          ),
                           const Spacer(),
                           if (item.canRestock)
                             FilledButton.tonalIcon(
