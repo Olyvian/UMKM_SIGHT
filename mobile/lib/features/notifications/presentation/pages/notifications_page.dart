@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../features/products/data/repositories/product_repository.dart';
+import '../../../../presentasion/widgets/app_shell.dart';
 import '../../../../presentasion/widgets/stock_in_sheet.dart';
 import '../../data/models/notification_item.dart';
 import '../../data/repositories/notification_repository.dart';
@@ -209,6 +210,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
+      bottomNavigationBar: const AppBottomNav(current: 4),
       appBar: AppBar(
         backgroundColor: surface,
         foregroundColor: textColor,
