@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../features/products/data/models/category_option.dart';
 import '../../features/products/data/models/product_overview.dart';
 import '../../features/products/data/repositories/product_repository.dart';
+import '../../features/products/presentation/widgets/category_manager_sheet.dart';
 import '../../features/products/presentation/widgets/product_form_dialog.dart';
 import '../../features/products/presentation/widgets/stock_adjustment_dialog.dart';
 import '../../features/products/presentation/widgets/stock_in_dialog.dart';
@@ -30,6 +31,7 @@ class ProductScreens extends StatefulWidget {
 class _ProductScreensState extends State<ProductScreens> {
   final _searchCtrl = TextEditingController();
   String _filter = 'Semua';
+  String? _selectedCategory;
   late final ProductRepository _productRepository;
   late Future<List<ProductOverview>> _productsFuture;
   bool _isWorking = false;
@@ -99,17 +101,15 @@ class _ProductScreensState extends State<ProductScreens> {
   Future<void> _editProduct([ProductOverview? product]) async {
     if (_isWorking) return;
     var categories = const <CategoryOption>[];
-    if (product == null) {
-      try {
-        categories = await _productRepository.fetchCategories();
-      } catch (error) {
-        if (!mounted) return;
-        final message = error is ProductFailure
-            ? error.message
-            : 'Gagal memuat kategori produk: $error';
-        _showMessage(message, isError: true);
-        return;
-      }
+    try {
+      categories = await _productRepository.fetchCategories();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ProductFailure
+          ? error.message
+          : 'Gagal memuat kategori produk: $error';
+      _showMessage(message, isError: true);
+      return;
     }
     if (!mounted) return;
     final form = await showProductFormDialog(
@@ -124,6 +124,17 @@ class _ProductScreensState extends State<ProductScreens> {
       successMessage: product == null
           ? 'Produk berhasil ditambahkan.'
           : 'Produk diperbarui.',
+    );
+  }
+
+  Future<void> _openCategoryManager() async {
+    if (_isWorking) return;
+    await showCategoryManagerSheet(
+      context,
+      repository: _productRepository,
+      onChanged: () {
+        if (mounted) _refreshProducts();
+      },
     );
   }
 
@@ -175,6 +186,7 @@ class _ProductScreensState extends State<ProductScreens> {
       unitPrice: form.unitPrice,
       reorderThreshold: form.reorderThreshold,
       isMonitored: form.isMonitored,
+      categoryName: form.categoryName,
     );
     if (form.image != null) {
       if (mounted) _refreshProducts();
@@ -326,16 +338,39 @@ class _ProductScreensState extends State<ProductScreens> {
                   final archivedProducts =
                       products.where((product) => !product.isActive).toList();
                   final query = _searchCtrl.text.trim().toLowerCase();
+                  final categoryNames = activeProducts
+                      .map((p) => p.category?.trim())
+                      .where((c) => c != null && c.isNotEmpty)
+                      .cast<String>()
+                      .toSet()
+                      .toList()
+                    ..sort();
+                  final activeCategoryFilter =
+                      categoryNames.contains(_selectedCategory)
+                          ? _selectedCategory
+                          : null;
                   final list = activeProducts
                       .where(
                         (product) =>
                             _matchFilter(product) &&
-                            product.name.toLowerCase().contains(query),
+                            (activeCategoryFilter == null ||
+                                product.category?.trim() ==
+                                    activeCategoryFilter) &&
+                            (product.name.toLowerCase().contains(query) ||
+                                (product.category
+                                        ?.toLowerCase()
+                                        .contains(query) ??
+                                    false)),
                       )
                       .toList();
                   final archivedList = archivedProducts
                       .where(
-                        (product) => product.name.toLowerCase().contains(query),
+                        (product) =>
+                            product.name.toLowerCase().contains(query) ||
+                            (product.category
+                                    ?.toLowerCase()
+                                    .contains(query) ??
+                                false),
                       )
                       .toList();
                   final needAction = activeProducts
@@ -354,6 +389,8 @@ class _ProductScreensState extends State<ProductScreens> {
                     children: [
                       _Header(
                         onAdd: _isWorking ? null : () => _editProduct(),
+                        onManageCategories:
+                            _isWorking ? null : _openCategoryManager,
                       ),
                       const SizedBox(height: 12),
                       _SearchField(
@@ -367,6 +404,15 @@ class _ProductScreensState extends State<ProductScreens> {
                         totalCount: activeProducts.length,
                         onSelect: (filter) => setState(() => _filter = filter),
                       ),
+                      if (categoryNames.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _CategoryFilterChips(
+                          categories: categoryNames,
+                          selected: activeCategoryFilter,
+                          onSelect: (category) =>
+                              setState(() => _selectedCategory = category),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _SummaryCard(
                         count: needAction,
@@ -454,10 +500,11 @@ class _SoftCard extends StatelessWidget {
   }
 }
 
-// ---------- Header + tombol tambah ----------
+// ---------- Header + tombol kategori & tambah ----------
 class _Header extends StatelessWidget {
   final VoidCallback? onAdd;
-  const _Header({required this.onAdd});
+  final VoidCallback? onManageCategories;
+  const _Header({required this.onAdd, required this.onManageCategories});
 
   @override
   Widget build(BuildContext context) {
@@ -488,7 +535,26 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: onManageCategories,
+          icon: const Icon(Icons.category_outlined, size: 16),
+          label: const Text('Kategori'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.textPrimaryOf(context),
+            side: BorderSide(color: AppColors.borderOf(context)),
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
         FilledButton(
           onPressed: onAdd,
           style: FilledButton.styleFrom(
@@ -508,6 +574,78 @@ class _Header extends StatelessWidget {
           child: const Text('+ Tambah'),
         ),
       ],
+    );
+  }
+}
+
+class _CategoryFilterChips extends StatelessWidget {
+  final List<String> categories;
+  final String? selected;
+  final ValueChanged<String?> onSelect;
+
+  const _CategoryFilterChips({
+    required this.categories,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          _chip(context, 'Semua kategori', selected == null, () {
+            onSelect(null);
+          }),
+          const SizedBox(width: 6),
+          for (final category in categories) ...[
+            _chip(context, category, selected == category, () {
+              onSelect(selected == category ? null : category);
+            }),
+            const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(
+    BuildContext context,
+    String label,
+    bool active,
+    VoidCallback onTap,
+  ) {
+    final bg = active
+        ? AppColors.primaryTintOf(context)
+        : AppColors.surfaceOf(context);
+    final fg = active
+        ? AppColors.primaryOf(context)
+        : AppColors.textSecondaryOf(context);
+    final borderColor =
+        active ? AppColors.primaryOf(context) : AppColors.borderOf(context);
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: fg,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -789,6 +927,9 @@ class _ProductTile extends StatelessWidget {
                           color: s.stockColor,
                         ),
                       ),
+                      if (product.category != null &&
+                          product.category!.trim().isNotEmpty)
+                        TextSpan(text: '  •  ${product.category!.trim()}'),
                     ],
                   ),
                   maxLines: 1,

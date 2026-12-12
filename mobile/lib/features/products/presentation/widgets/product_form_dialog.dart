@@ -90,8 +90,14 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   XFile? _selectedImage;
   Uint8List? _selectedImageBytes;
 
-  List<CategoryOption> get _categoryOptions =>
-      widget.categories.isEmpty ? _defaultCategories : widget.categories;
+  List<CategoryOption> get _categoryOptions {
+    final base =
+        widget.categories.isEmpty ? _defaultCategories : widget.categories;
+    final current = _categoryName?.trim();
+    if (current == null || current.isEmpty) return base;
+    if (base.any((c) => c.name == current)) return base;
+    return [CategoryOption(name: current), ...base];
+  }
 
   @override
   void initState() {
@@ -107,6 +113,11 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     );
     _initialStockController = TextEditingController(text: '0');
     _isMonitored = product?.isMonitored ?? true;
+    final existingCategory = product?.category?.trim();
+    _categoryName =
+        (existingCategory != null && existingCategory.isNotEmpty)
+            ? existingCategory
+            : null;
   }
 
   @override
@@ -134,7 +145,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         isMonitored: isEditing ? _isMonitored : true,
         initialStock:
             isEditing ? 0 : int.parse(_initialStockController.text.trim()),
-        categoryName: isEditing ? '' : _categoryName ?? '',
+        categoryName: _categoryName ?? '',
         image: _selectedImage,
       ),
     );
@@ -444,6 +455,33 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         textCapitalization: TextCapitalization.characters,
         decoration: _inputDecoration('Kode SKU'),
         validator: (value) => _required(value, 'Kode SKU'),
+      ),
+      const SizedBox(height: 10),
+      _fieldLabel('Kategori'),
+      DropdownButtonFormField<String?>(
+        key: const ValueKey('product-edit-category'),
+        initialValue: _categoryName,
+        isExpanded: true,
+        decoration: _inputDecoration('Pilih kategori'),
+        items: [
+          const DropdownMenuItem<String?>(
+            value: null,
+            child: Text(
+              'Tanpa kategori',
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+          ),
+          for (final category in _categoryOptions)
+            DropdownMenuItem<String?>(
+              value: category.name,
+              child: Text(
+                category.name,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+        ],
+        onChanged: (value) => setState(() => _categoryName = value),
       ),
       const SizedBox(height: 10),
       _fieldLabel('Satuan'),
