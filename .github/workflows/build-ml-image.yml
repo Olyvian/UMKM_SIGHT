@@ -27,10 +27,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Set lowercase repository owner
+        id: meta
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: ./ml-service
           file: ./ml-service/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/umkm-sight-ml:latest
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/umkm-sight-ml:latest

@@ -40,11 +40,13 @@ Future<void> bootstrap({bool resetSession = false}) async {
     publishableKey: SupabaseConfig.anonKey,
   );
 
-  // Inisialisasi Firebase untuk push notification (FCM).
-  await Firebase.initializeApp();
-
-  // Inisialisasi Firebase Cloud Messaging untuk push notification otomatis.
-  await PushNotificationService.instance.init();
+  // Inisialisasi Firebase & FCM (aman dilewati bila google-services.json belum dipasang).
+  try {
+    await Firebase.initializeApp();
+    await PushNotificationService.instance.init();
+  } catch (e) {
+    debugPrint('Firebase/FCM tidak aktif: $e');
+  }
 
   final startAtPasswordReset = await _recoverPasswordResetLink();
 
