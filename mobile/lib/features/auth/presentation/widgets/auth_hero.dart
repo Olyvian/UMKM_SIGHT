@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
-/// Hero section untuk halaman login/register: gradient biru, logo, dan
-/// headline. Desain bersih tanpa elemen tambahan.
+/// Hero section selaras dengan banner biru Beranda UMKM Sight:
+/// gradient biru `#2563EB -> #1D4ED8`, logo bersih, dan judul ringkas.
 class AuthHero extends StatelessWidget {
   const AuthHero({
     super.key,
@@ -24,58 +24,59 @@ class AuthHero extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF174EA6), Color(0xFF2F6BFF)],
+          colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(30),
-          bottomRight: Radius.circular(30),
+          bottomLeft: Radius.circular(18),
+          bottomRight: Radius.circular(18),
         ),
       ),
       child: Stack(
-        clipBehavior: Clip.none,
+        clipBehavior: Clip.hardEdge,
         children: [
-          // Ornamen lingkaran transparan di latar.
           const Positioned(
-            right: -40,
-            top: -40,
-            child: _Bubble(size: 160, opacity: 0.10),
+            right: -36,
+            top: -36,
+            child: _Bubble(size: 140, opacity: 0.10),
           ),
           const Positioned(
-            left: -30,
-            bottom: 20,
-            child: _Bubble(size: 110, opacity: 0.08),
+            right: 28,
+            bottom: -42,
+            child: _Bubble(size: 100, opacity: 0.08),
           ),
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 26),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Baris brand.
                   Row(
                     children: [
                       if (onBack != null) ...[
                         IconButton(
                           onPressed: onBack,
-                          icon: const Icon(Icons.arrow_back_rounded,
-                              color: Colors.white),
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 36,
+                            minWidth: 34,
+                            minHeight: 34,
                           ),
                           tooltip: 'Kembali',
                         ),
                         const SizedBox(width: 6),
                       ],
                       Container(
-                        width: 40,
-                        height: 40,
-                        padding: const EdgeInsets.all(6),
+                        width: 34,
+                        height: 34,
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Image.asset(
                           'assets/images/logo.png',
@@ -84,6 +85,7 @@ class AuthHero extends StatelessWidget {
                               const Icon(
                             Icons.inventory_2_rounded,
                             color: AppColors.primary,
+                            size: 20,
                           ),
                         ),
                       ),
@@ -91,32 +93,32 @@ class AuthHero extends StatelessWidget {
                       const Text(
                         'UMKM Sight',
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
-                          letterSpacing: -0.3,
+                          letterSpacing: -0.2,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 20),
                   Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 26,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
                       color: Colors.white,
-                      letterSpacing: -0.5,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 13,
+                      height: 1.45,
+                      color: Colors.white.withValues(alpha: 0.88),
                     ),
                   ),
                 ],
@@ -141,8 +143,8 @@ class _Bubble extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
         color: Colors.white.withValues(alpha: opacity),
+        shape: BoxShape.circle,
       ),
     );
   }

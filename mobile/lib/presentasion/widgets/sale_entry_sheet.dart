@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'product_picker_sheet.dart';
 
 class SaleEntryProduct {
   const SaleEntryProduct({
@@ -38,9 +39,10 @@ Future<SaleEntryResult?> showSaleEntrySheet(
   return showModalBottomSheet<SaleEntryResult>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    useSafeArea: true,
+    backgroundColor: AppColors.surfaceOf(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (_) => _SaleEntrySheet(products: products),
   );
@@ -137,6 +139,27 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
     });
   }
 
+  Future<void> _pickProduct() async {
+    if (widget.products.length <= 1) return;
+    final picked = await showProductPickerSheet(
+      context,
+      selectedIndex: _productIndex,
+      items: [
+        for (final p in widget.products)
+          ProductPickerItem(
+            name: p.name,
+            subtitle: 'Stok tersedia: ${p.availableStock} ${p.unit}',
+            stockLabel: '${p.availableStock} ${p.unit}',
+            isOut: p.availableStock <= 0,
+            isLow: p.availableStock > 0 && p.availableStock <= 5,
+          ),
+      ],
+    );
+    if (picked != null && mounted) {
+      setState(() => _productIndex = picked);
+    }
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop(
@@ -152,10 +175,12 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + bottomInset),
         child: Form(
           key: _formKey,
           child: Column(
@@ -164,31 +189,50 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
             children: [
               Center(
                 child: Container(
-                  width: 40,
+                  width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.hint,
-                    borderRadius: BorderRadius.circular(2),
+                    color: AppColors.borderOf(context),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Catat Penjualan',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pilih produk, jumlah terjual, dan waktu transaksi.',
+                          style: TextStyle(fontSize: 13, color: textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded,
+                        size: 18, color: textSecondary),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
-              const Text(
-                'Catat Penjualan',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Pilih produk, jumlah terjual, dan waktu transaksi.',
-                style: TextStyle(fontSize: 14, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 20),
               const _FieldLabel('Tanggal dan waktu'),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -198,7 +242,7 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
                       onTap: _pickDate,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: _PickerTile(
                       icon: Icons.access_time_rounded,
@@ -208,37 +252,31 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               const _FieldLabel('Produk'),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                initialValue: _productIndex,
-                isExpanded: true,
-                decoration: _fieldDecoration(),
-                items: [
-                  for (var i = 0; i < widget.products.length; i++)
-                    DropdownMenuItem(
-                      value: i,
-                      child: Text(
-                        '${widget.products[i].name} (${widget.products[i].availableStock} ${widget.products[i].unit})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (index) {
-                  if (index == null) return;
-                  setState(() => _productIndex = index);
-                },
+              const SizedBox(height: 6),
+              ProductPickerField(
+                title: _product.name,
+                subtitle: 'Stok tersedia: ${_product.availableStock} ${_product.unit}',
+                showChevron: widget.products.length > 1,
+                onTap: widget.products.length > 1 ? _pickProduct : null,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               const _FieldLabel('Jumlah terjual'),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _quantityController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 textAlign: TextAlign.center,
+                textAlignVertical: TextAlignVertical.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary,
+                ),
                 decoration: _fieldDecoration(
+                  context,
                   suffixText: _product.unit,
                   prefix: IconButton(
                     tooltip: 'Kurangi jumlah',
@@ -249,7 +287,8 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
                         _quantityController.text = '${current - 1}';
                       }
                     },
-                    icon: const Icon(Icons.remove_circle_outline_rounded),
+                    icon: Icon(Icons.remove_circle_outline_rounded,
+                        size: 20, color: textSecondary),
                   ),
                   suffix: IconButton(
                     tooltip: 'Tambah jumlah',
@@ -258,7 +297,8 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
                           int.tryParse(_quantityController.text) ?? 0;
                       _quantityController.text = '${current + 1}';
                     },
-                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    icon: Icon(Icons.add_circle_outline_rounded,
+                        size: 20, color: AppColors.primaryOf(context)),
                   ),
                 ),
                 validator: (value) {
@@ -272,30 +312,31 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
                   return null;
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 'Stok tersedia: ${_product.availableStock} ${_product.unit}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: textSecondary,
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
-                height: 54,
+                height: 46,
                 child: FilledButton(
                   onPressed: _save,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   child: const Text(
                     'Simpan & Catat Penjualan',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -306,37 +347,42 @@ class _SaleEntrySheetState extends State<_SaleEntrySheet> {
     );
   }
 
-  InputDecoration _fieldDecoration({
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
     String? suffixText,
     Widget? prefix,
     Widget? suffix,
   }) {
+    final borderColor = AppColors.borderOf(context);
     return InputDecoration(
       filled: true,
-      fillColor: AppColors.chip,
+      fillColor: AppColors.surfaceSecondaryOf(context),
       suffixText: suffixText,
+      suffixStyle:
+          TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(context)),
       prefixIcon: prefix,
       suffixIcon: suffix,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: AppColors.primary),
+        borderSide: BorderSide(color: AppColors.primaryOf(context), width: 1.3),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: AppColors.danger),
+        borderSide: BorderSide(color: AppColors.dangerOf(context)),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: AppColors.danger),
+        borderSide: BorderSide(color: AppColors.dangerOf(context), width: 1.3),
       ),
     );
   }
@@ -351,10 +397,10 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       label,
-      style: const TextStyle(
-        fontSize: 13,
+      style: TextStyle(
+        fontSize: 12,
         fontWeight: FontWeight.w600,
-        color: AppColors.textMuted,
+        color: AppColors.textSecondaryOf(context),
       ),
     );
   }
@@ -373,31 +419,38 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.chip,
-      borderRadius: BorderRadius.circular(6),
-      child: InkWell(
-        onTap: onTap,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSecondaryOf(context),
         borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: AppColors.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textDark,
+        border: Border.all(color: AppColors.borderOf(context), width: 1),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: AppColors.primaryOf(context)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

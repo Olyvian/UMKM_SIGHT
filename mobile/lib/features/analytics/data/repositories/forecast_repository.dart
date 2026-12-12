@@ -260,9 +260,23 @@ class ForecastRepository {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final status = data['status'] as String? ?? 'ok';
       if (status != 'ok') {
+        final serverMsg = (data['message'] as String? ?? '').trim();
+        if (status == 'insufficient_data' && history.length < 35) {
+          if (history.isEmpty) {
+            throw const ForecastFailure(
+              'Belum ada riwayat penjualan untuk produk ini. '
+              'Catat transaksi minimal 35 hari agar prediksi ML dapat dihitung.',
+            );
+          }
+          throw ForecastFailure(
+            'Riwayat penjualan produk ini baru ${history.length} hari. '
+            'Minimal 35 hari transaksi dibutuhkan agar prediksi ML dapat dihitung.',
+          );
+        }
         throw ForecastFailure(
-          data['message'] as String? ??
-              'Data penjualan belum mencukupi (minimal 28 hari) untuk produk ini.',
+          serverMsg.isNotEmpty
+              ? serverMsg
+              : 'Data penjualan belum mencukupi (minimal 35 hari) untuk produk ini.',
         );
       }
 

@@ -12,11 +12,6 @@ import '../widgets/sale_entry_sheet.dart';
 import '../widgets/stock_in_sheet.dart';
 import '../widgets/top_alert_banner.dart';
 
-// ---------- Warna tambahan khusus halaman ini ----------
-const _kOutFg = Color(0xFFB91C1C);
-const _kInFg = Color(0xFF1D4ED8);
-const _kBox = Color(0xFFEFF2FB);
-
 // ---------- Helper tanggal ----------
 const _months = [
   'Jan',
@@ -71,12 +66,6 @@ TxType _txType(StockMovement movement) => switch (movement.type) {
       StockMovementType.outgoing => TxType.keluar,
       StockMovementType.incoming => TxType.masuk,
       StockMovementType.adjustment => TxType.penyesuaian,
-    };
-
-String _movementLabel(StockMovement movement) => switch (movement.type) {
-      StockMovementType.outgoing => 'Barang Keluar',
-      StockMovementType.incoming => 'Barang Masuk',
-      StockMovementType.adjustment => 'Penyesuaian',
     };
 
 String _movementSign(StockMovement movement) {
@@ -352,7 +341,9 @@ class _TransactionScreensState extends State<TransactionScreens> {
                           (!_last30 ||
                               (_daysAgoFromToday(t.createdAt) >= 0 &&
                                   _daysAgoFromToday(t.createdAt) <= 30)) &&
-                          t.productName.toLowerCase().contains(query))
+                          (query.isEmpty ||
+                              t.productName.toLowerCase().contains(query) ||
+                              (t.note?.toLowerCase().contains(query) ?? false)))
                       .toList()
                     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -376,10 +367,7 @@ class _TransactionScreensState extends State<TransactionScreens> {
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                       children: [
-                        _Header(
-                          onExport: () =>
-                              _showMessage('Ekspor riwayat belum tersedia'),
-                        ),
+                        _Header(onRefresh: _reload),
                         const SizedBox(height: 12),
                         _ActionRow(
                           onSale: _openSaleEntry,
@@ -393,10 +381,9 @@ class _TransactionScreensState extends State<TransactionScreens> {
                             children: [
                               Expanded(
                                 child: _SummaryCard(
-                                  label: 'Barang keluar hari ini',
+                                  label: 'Keluar hari ini',
                                   value: '$todayOut',
                                   unit: 'transaksi',
-                                  caption: 'Total barang terjual',
                                   icon: Icons.north_east_rounded,
                                   iconBg: AppColors.dangerBgOf(context),
                                   iconFg: AppColors.dangerOf(context),
@@ -406,10 +393,9 @@ class _TransactionScreensState extends State<TransactionScreens> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: _SummaryCard(
-                                  label: 'Barang masuk minggu ini',
+                                  label: 'Masuk 7 hari terakhir',
                                   value: '$weekIn',
-                                  unit: 'pengiriman',
-                                  caption: 'Pasokan inventaris',
+                                  unit: 'kali',
                                   icon: Icons.south_west_rounded,
                                   iconBg: AppColors.successBgOf(context),
                                   iconFg: AppColors.successOf(context),
@@ -424,14 +410,14 @@ class _TransactionScreensState extends State<TransactionScreens> {
                           controller: _searchCtrl,
                           onChanged: (_) => setState(() {}),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _FilterRow(
                           type: _type,
                           last30: _last30,
                           onType: (t) => setState(() => _type = t),
                           onLast30: () => setState(() => _last30 = !_last30),
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 18),
                         if (list.isEmpty)
                           _EmptyState(
                             message: hasFilter
@@ -443,16 +429,16 @@ class _TransactionScreensState extends State<TransactionScreens> {
                             label: _groupLabel(entry.key),
                             count: entry.value.length,
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           for (final tx in entry.value)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.only(bottom: 10),
                               child: _TxCard(
                                 tx: tx,
                                 onTap: () => _showDetail(context, tx),
                               ),
                             ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                         ],
                       ],
                     ),
@@ -470,8 +456,8 @@ class _TransactionScreensState extends State<TransactionScreens> {
 
 // ---------- Header ----------
 class _Header extends StatelessWidget {
-  final VoidCallback onExport;
-  const _Header({required this.onExport});
+  final VoidCallback onRefresh;
+  const _Header({required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
@@ -490,20 +476,20 @@ class _Header extends StatelessWidget {
               const SizedBox(height: 2),
               Text('Riwayat keluar masuk persediaan barang',
                   style: TextStyle(
-                      fontSize: 14, color: AppColors.textSecondaryOf(context))),
+                      fontSize: 13, color: AppColors.textSecondaryOf(context))),
             ],
           ),
         ),
         const SizedBox(width: 12),
         SoftCard(
-          onTap: onExport,
+          onTap: onRefresh,
           radius: 6,
           padding: EdgeInsets.zero,
           child: SizedBox(
             width: 36,
             height: 36,
-            child: Icon(Icons.file_download_outlined,
-                color: AppColors.textPrimaryOf(context), size: 18),
+            child: Icon(Icons.refresh_rounded,
+                color: AppColors.textSecondaryOf(context), size: 18),
           ),
         ),
       ],
@@ -524,13 +510,16 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final muted = AppColors.textSecondaryOf(context);
+
     return Row(
       children: [
         Expanded(
           child: SoftCard(
             onTap: busy ? null : onSale,
             radius: 6,
-            padding: const EdgeInsets.symmetric(vertical: 17),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -538,19 +527,19 @@ class _ActionRow extends StatelessWidget {
                   busy
                       ? Icons.hourglass_top_rounded
                       : Icons.receipt_long_outlined,
-                  size: 22,
-                  color: AppColors.textDark,
+                  size: 18,
+                  color: busy ? muted : textPrimary,
                 ),
-                const SizedBox(width: 8),
-                const Flexible(
-                  child: FittedBox(
-                    child: Text(
-                      'Catat Penjualan',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark,
-                      ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Catat Penjualan',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: busy ? muted : textPrimary,
                     ),
                   ),
                 ),
@@ -561,13 +550,16 @@ class _ActionRow extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Material(
-            color: busy ? AppColors.hint : AppColors.primary,
+            color: busy
+                ? AppColors.surfaceSecondaryOf(context)
+                : AppColors.primary,
             borderRadius: BorderRadius.circular(6),
             child: InkWell(
               onTap: busy ? null : onStockIn,
               borderRadius: BorderRadius.circular(6),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 17),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -575,19 +567,19 @@ class _ActionRow extends StatelessWidget {
                       busy
                           ? Icons.hourglass_top_rounded
                           : Icons.add_circle_outline_rounded,
-                      size: 22,
-                      color: Colors.white,
+                      size: 18,
+                      color: busy ? muted : Colors.white,
                     ),
-                    const SizedBox(width: 8),
-                    const Flexible(
-                      child: FittedBox(
-                        child: Text(
-                          'Stok Masuk',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Stok Masuk',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: busy ? muted : Colors.white,
                         ),
                       ),
                     ),
@@ -604,7 +596,7 @@ class _ActionRow extends StatelessWidget {
 
 // ---------- Kartu ringkasan ----------
 class _SummaryCard extends StatelessWidget {
-  final String label, value, unit, caption;
+  final String label, value, unit;
   final IconData icon;
   final Color iconBg, iconFg, valueColor;
 
@@ -612,7 +604,6 @@ class _SummaryCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
-    required this.caption,
     required this.icon,
     required this.iconBg,
     required this.iconFg,
@@ -622,43 +613,62 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textMuted = AppColors.textSecondaryOf(context);
-    final hint = AppColors.textHintOf(context);
 
     return SoftCard(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(label,
-                    style:
-                        TextStyle(fontSize: 12, height: 1.3, color: textMuted)),
+          Container(height: 3, color: valueColor),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12, height: 1.3, color: textMuted)),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: iconBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(icon, size: 14, color: iconFg),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(value,
+                          style: TextStyle(
+                              fontSize: 22,
+                              height: 1.1,
+                              fontWeight: FontWeight.w700,
+                              color: valueColor)),
+                      const SizedBox(width: 5),
+                      Text(unit,
+                          style: TextStyle(fontSize: 12, color: textMuted)),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(icon, size: 15, color: iconFg),
-              ),
-            ],
+            ),
           ),
-          const Spacer(),
-          const SizedBox(height: 8),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 20,
-                  height: 1.2,
-                  fontWeight: FontWeight.w700,
-                  color: valueColor)),
-          const SizedBox(height: 2),
-          Text(caption, style: TextStyle(fontSize: 12, color: hint)),
         ],
       ),
     );
@@ -683,14 +693,17 @@ class _SearchField extends StatelessWidget {
         controller: controller,
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
         cursorColor: AppColors.primaryOf(context),
         style: TextStyle(fontSize: 14, color: AppColors.textPrimaryOf(context)),
         decoration: InputDecoration(
-          hintText: 'Cari riwayat transaksi...',
+          hintText: 'Cari nama produk atau catatan...',
           hintStyle:
               TextStyle(fontSize: 14, color: AppColors.textHintOf(context)),
           prefixIcon: Icon(Icons.search_rounded,
               color: AppColors.textSecondaryOf(context), size: 18),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 38, minHeight: 40),
           suffixIcon: controller.text.isEmpty
               ? null
               : IconButton(
@@ -701,9 +714,11 @@ class _SearchField extends StatelessWidget {
                     onChanged('');
                   },
                 ),
+          suffixIconConstraints:
+              const BoxConstraints(minWidth: 38, minHeight: 40),
           border: InputBorder.none,
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
       ),
     );
@@ -734,22 +749,22 @@ class _FilterRow extends StatelessWidget {
         children: [
           _Chip(
               label: 'Semua', active: type == null, onTap: () => onType(null)),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           _Chip(
               label: 'Barang keluar',
               active: type == TxType.keluar,
               onTap: () => onType(TxType.keluar)),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           _Chip(
               label: 'Barang masuk',
               active: type == TxType.masuk,
               onTap: () => onType(TxType.masuk)),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           _Chip(
               label: 'Penyesuaian',
               active: type == TxType.penyesuaian,
               onTap: () => onType(TxType.penyesuaian)),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           _Chip(
               label: '30 hari terakhir',
               icon: Icons.calendar_today_outlined,
@@ -832,8 +847,16 @@ class _GroupHeader extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: muted)),
           ),
-          Text('$count aktivitas',
-              style: TextStyle(fontSize: 12, color: muted)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSecondaryOf(context),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text('$count aktivitas',
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w500, color: muted)),
+          ),
         ],
       ),
     );
@@ -867,7 +890,6 @@ class _TxCard extends StatelessWidget {
             : Icons.sync_alt_rounded;
     final textPrimary = AppColors.textPrimaryOf(context);
     final textMuted = AppColors.textSecondaryOf(context);
-    final chipBg = AppColors.surfaceSecondaryOf(context);
     final soldOut = tx.stockAfter == 0;
 
     return SoftCard(
@@ -882,7 +904,7 @@ class _TxCard extends StatelessWidget {
               color: iconBg,
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Icon(icon, color: fg),
+            child: Icon(icon, color: fg, size: 18),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -898,38 +920,20 @@ class _TxCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: textPrimary)),
                     ),
                     const SizedBox(width: 8),
-                    Text('${_movementSign(tx)}${tx.quantity} ${tx.unit}',
+                    Text('${_movementSign(tx)}${tx.quantity}',
                         style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: fg)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: isOut ? chipBg : iconBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(_movementLabel(tx),
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: fg)),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(_fmtTime(tx.createdAt),
-                        style: TextStyle(fontSize: 12, color: textMuted)),
-                  ],
-                ),
+                Text(_fmtTime(tx.createdAt),
+                    style: TextStyle(fontSize: 12, color: textMuted)),
                 const SizedBox(height: 4),
                 if (soldOut)
                   Row(
@@ -937,21 +941,22 @@ class _TxCard extends StatelessWidget {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration:
-                            BoxDecoration(color: fg, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                            color: AppColors.dangerOf(context),
+                            shape: BoxShape.circle),
                       ),
                       const SizedBox(width: 6),
                       Text('Sisa stok: 0 ${tx.unit} (Habis)',
-                          style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: _kOutFg)),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.dangerOf(context))),
                     ],
                   )
                 else
-                  Text('Sisa stok: ${tx.stockAfter} ${tx.unit}',
-                      style: const TextStyle(
-                          fontSize: 14, color: AppColors.textMuted)),
+                  Text(
+                      'Stok: ${tx.stockBefore} → ${tx.stockAfter} ${tx.unit}',
+                      style: TextStyle(fontSize: 12, color: textMuted)),
               ],
             ),
           ),
@@ -968,15 +973,28 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textSecondary = AppColors.textSecondaryOf(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 40),
       child: Column(
         children: [
-          const Icon(Icons.receipt_long_outlined,
-              size: 44, color: AppColors.hint),
-          const SizedBox(height: 10),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSecondaryOf(context),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.receipt_long_outlined,
+                size: 26, color: textSecondary),
+          ),
+          const SizedBox(height: 12),
           Text(message,
-              style: const TextStyle(fontSize: 16, color: AppColors.textMuted)),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: textSecondary)),
         ],
       ),
     );
@@ -992,21 +1010,23 @@ class _LoadError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_outlined,
-              size: 40, color: AppColors.error),
+          Icon(Icons.cloud_off_outlined,
+              size: 40, color: AppColors.dangerOf(context)),
           const SizedBox(height: 10),
           Text(
             'Riwayat transaksi gagal dimuat.\n$message',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.textMuted),
+            style: TextStyle(
+                fontSize: 13, color: AppColors.textSecondaryOf(context)),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('Coba lagi'),
           ),
         ],
@@ -1018,9 +1038,14 @@ class _LoadError extends StatelessWidget {
 // ---------- Detail transaksi (bottom sheet) ----------
 void _showDetail(BuildContext context, StockMovement tx) {
   final fg = switch (tx.type) {
-    StockMovementType.outgoing => _kOutFg,
-    StockMovementType.incoming => _kInFg,
-    StockMovementType.adjustment => AppColors.textMuted,
+    StockMovementType.outgoing => AppColors.dangerOf(context),
+    StockMovementType.incoming => AppColors.successOf(context),
+    StockMovementType.adjustment => AppColors.textSecondaryOf(context),
+  };
+  final badgeBg = switch (tx.type) {
+    StockMovementType.outgoing => AppColors.dangerBgOf(context),
+    StockMovementType.incoming => AppColors.successBgOf(context),
+    StockMovementType.adjustment => AppColors.surfaceSecondaryOf(context),
   };
   final movementLabel = switch (tx.type) {
     StockMovementType.outgoing => 'Barang keluar',
@@ -1030,47 +1055,83 @@ void _showDetail(BuildContext context, StockMovement tx) {
 
   showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.surfaceOf(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (_) => SafeArea(
+    builder: (ctx) => SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.hint,
-                  borderRadius: BorderRadius.circular(2),
+                  color: AppColors.borderOf(ctx),
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(tx.productName,
-                style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark)),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          movementLabel,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(tx.productName,
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimaryOf(ctx))),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tutup',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: Icon(Icons.close_rounded,
+                      size: 18, color: AppColors.textSecondaryOf(ctx)),
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text('${_movementSign(tx)}${tx.quantity} ${tx.unit}',
                 style: TextStyle(
-                    fontSize: 30, fontWeight: FontWeight.w700, color: fg)),
-            const SizedBox(height: 16),
+                    fontSize: 26, fontWeight: FontWeight.w700, color: fg)),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _kBox,
-                borderRadius: BorderRadius.circular(6),
+                color: AppColors.surfaceSecondaryOf(ctx),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.borderOf(ctx), width: 1),
               ),
               child: Column(
                 children: [
-                  _DetailRow(label: 'Jenis', value: movementLabel),
                   _DetailRow(
                       label: 'Waktu',
                       value: '${_fmtDate(tx.createdAt)}, '
@@ -1080,12 +1141,8 @@ void _showDetail(BuildContext context, StockMovement tx) {
                       value: '${tx.stockBefore} ${tx.unit}'),
                   _DetailRow(
                       label: 'Stok sesudah',
-                      value: '${tx.stockAfter} ${tx.unit}'),
-                  _DetailRow(
-                    label: tx.invoiceNo == null ? 'ID mutasi' : 'No. transaksi',
-                    value: tx.invoiceNo ?? tx.id,
-                    last: tx.note == null || tx.note!.trim().isEmpty,
-                  ),
+                      value: '${tx.stockAfter} ${tx.unit}',
+                      last: tx.note == null || tx.note!.trim().isEmpty),
                   if (tx.note != null && tx.note!.trim().isNotEmpty)
                     _DetailRow(label: 'Catatan', value: tx.note!, last: true),
                 ],
@@ -1107,20 +1164,21 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: last ? 0 : 12),
+      padding: EdgeInsets.only(bottom: last ? 0 : 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
-              style: const TextStyle(fontSize: 14, color: AppColors.textMuted)),
+              style: TextStyle(
+                  fontSize: 13, color: AppColors.textSecondaryOf(context))),
           const SizedBox(width: 12),
           Flexible(
             child: Text(value,
                 textAlign: TextAlign.right,
-                style: const TextStyle(
-                    fontSize: 14,
+                style: TextStyle(
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textDark)),
+                    color: AppColors.textPrimaryOf(context))),
           ),
         ],
       ),

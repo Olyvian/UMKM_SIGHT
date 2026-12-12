@@ -477,6 +477,7 @@ class _ProductSelector extends StatelessWidget {
     return SoftCard(
       onTap: onTap,
       radius: 8,
+      borderColor: primary.withValues(alpha: 0.25),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
@@ -503,7 +504,7 @@ class _ProductSelector extends StatelessWidget {
                         color: textPrimary)),
                 const SizedBox(height: 2),
                 Text(
-                    '${product.stockCode}  •  ${product.category ?? "Umum"}',
+                    '${product.category ?? "Umum"}  •  Stok: ${product.currentStock} ${product.unit}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: textMuted)),
@@ -548,7 +549,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
       final p = widget.products[i];
       if (q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
-          p.stockCode.toLowerCase().contains(q)) {
+          (p.category?.toLowerCase().contains(q) ?? false)) {
         filtered.add((index: i, product: p));
       }
     }
@@ -596,17 +597,19 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
               const SizedBox(height: 10),
               TextField(
                 onChanged: (v) => setState(() => _query = v),
+                textAlignVertical: TextAlignVertical.center,
                 style: TextStyle(fontSize: 13, color: textPrimary),
                 decoration: InputDecoration(
-                  hintText: 'Cari nama atau SKU...',
+                  hintText: 'Cari nama produk atau kategori...',
                   hintStyle: TextStyle(fontSize: 13, color: textMuted),
                   prefixIcon: Icon(Icons.search_rounded,
                       size: 18, color: textMuted),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 38, minHeight: 40),
                   filled: true,
                   fillColor: secondaryBg,
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide.none,
@@ -669,7 +672,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${p.stockCode}  •  ${p.category ?? "Umum"}',
+                                          p.category ?? 'Umum',
                                           style: TextStyle(
                                               fontSize: 12, color: textMuted),
                                         ),
@@ -751,49 +754,98 @@ class _StatusCard extends StatelessWidget {
       captionText = 'Prediksi: ${_fmt(out, year: true)}';
     }
 
+    final double enduranceProgress = daysLeft == null
+        ? 1.0
+        : (daysLeft <= 0 ? 0.05 : (daysLeft / 14).clamp(0.08, 1.0));
+
     return SoftCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Status Ketahanan Stok',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary)),
-          const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _InfoBox(
-                    color: secondaryBg,
-                    caption: 'Stok saat ini',
-                    value: '${product.currentStock}',
-                    suffix: ' ${product.unit}',
-                    valueColor: textPrimary,
-                    footer:
-                        'Ambang: ${product.reorderThreshold} ${product.unit}',
-                    footerColor: textMuted,
-                  ),
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3.5, color: p.fg),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Status Ketahanan Stok',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: textPrimary)),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: p.bg,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            p.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: p.fg,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _InfoBox(
+                              color: secondaryBg,
+                              caption: 'Stok saat ini',
+                              value: '${product.currentStock}',
+                              suffix: ' ${product.unit}',
+                              valueColor: textPrimary,
+                              footer:
+                                  'Ambang: ${product.reorderThreshold} ${product.unit}',
+                              footerColor: textMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _InfoBox(
+                              color: secondaryBg,
+                              caption: 'Estimasi habis',
+                              value: daysText,
+                              suffix: '',
+                              valueColor: p.fg,
+                              footer: captionText,
+                              footerColor: textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: enduranceProgress,
+                        minHeight: 6,
+                        backgroundColor: secondaryBg,
+                        valueColor: AlwaysStoppedAnimation<Color>(p.fg),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _InfoBox(
-                    color: secondaryBg,
-                    caption: 'Estimasi habis',
-                    value: daysText,
-                    suffix: '',
-                    valueColor: p.fg,
-                    footer: captionText,
-                    footerColor: textMuted,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

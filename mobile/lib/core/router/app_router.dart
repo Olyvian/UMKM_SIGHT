@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/onboarding_page.dart';
 import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/auth/presentation/pages/reset_password_page.dart';
 import '../../presentasion/screens/home_screens.dart';
@@ -13,6 +14,7 @@ import '../../features/splash/presentation/pages/splash_page.dart';
 
 abstract final class AppRoutes {
   static const splash = '/splash';
+  static const onboarding = '/onboarding';
   static const login = '/login';
   static const register = '/register';
   static const forgotPassword = '/forgot-password';
@@ -31,7 +33,8 @@ abstract final class AppRoutes {
 /// - Halaman atur kata sandi baru (`/reset-password`) selalu boleh dibuka:
 ///   halaman itu yang memeriksa sendiri apakah sesi pemulihan masih ada.
 class AppRouter {
-  AppRouter(this._authBloc, {String initialLocation = AppRoutes.splash}) {
+  AppRouter(this._authBloc, {String initialLocation = AppRoutes.splash})
+      : _splashCompleted = initialLocation != AppRoutes.splash {
     _refresh = _GoRouterRefreshStream(_authBloc.stream);
     router = GoRouter(
       initialLocation: initialLocation,
@@ -40,7 +43,13 @@ class AppRouter {
       routes: [
         GoRoute(
           path: AppRoutes.splash,
-          builder: (context, state) => const SplashPage(),
+          builder: (context, state) => SplashPage(
+            onFinished: completeSplash,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.onboarding,
+          builder: (context, state) => const OnboardingPage(),
         ),
         GoRoute(
           path: AppRoutes.login,
@@ -69,6 +78,13 @@ class AppRouter {
   final AuthBloc _authBloc;
   late final _GoRouterRefreshStream _refresh;
   late final GoRouter router;
+  bool _splashCompleted;
+
+  void completeSplash() {
+    if (_splashCompleted) return;
+    _splashCompleted = true;
+    _refresh.trigger();
+  }
 
   String? _redirect(BuildContext context, GoRouterState state) {
     final location = state.matchedLocation;
@@ -76,7 +92,11 @@ class AppRouter {
     // Dashboard sebelum pengguna menyimpan kata sandi baru.
     if (location == AppRoutes.resetPassword) return null;
 
+    // Tahan di Splash hingga animasi motion logo selesai diputar.
+    if (!_splashCompleted && location == AppRoutes.splash) return null;
+
     const publicRoutes = {
+      AppRoutes.onboarding,
       AppRoutes.login,
       AppRoutes.register,
       AppRoutes.forgotPassword,
@@ -90,7 +110,9 @@ class AppRouter {
             publicRoutes.contains(location) || location == AppRoutes.splash;
         return isGate ? AppRoutes.dashboard : null;
       case AuthStatus.unauthenticated:
-        // Default-deny: selain Login/Register, semua halaman wajib login.
+        // Saat baru keluar dari Splash, tampilkan Onboarding 3 slide dulu.
+        if (location == AppRoutes.splash) return AppRoutes.onboarding;
+        // Default-deny: selain rute publik, semua halaman wajib login.
         return publicRoutes.contains(location) ? null : AppRoutes.login;
     }
   }
@@ -108,6 +130,8 @@ class _GoRouterRefreshStream extends ChangeNotifier {
   }
 
   late final StreamSubscription<dynamic> _subscription;
+
+  void trigger() => notifyListeners();
 
   @override
   void dispose() {

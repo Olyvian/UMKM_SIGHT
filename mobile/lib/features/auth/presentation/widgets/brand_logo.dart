@@ -37,14 +37,29 @@ class BrandLogo extends StatelessWidget {
           ),
         ),
         if (showText) ...[
-          SizedBox(width: size * 0.25),
-          Text(
-            'UMKM Sight',
-            style: TextStyle(
-              fontSize: size * 0.46,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: AppColors.textPrimaryOf(context),
+          SizedBox(width: size * 0.24),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'UMKM ',
+                  style: TextStyle(
+                    fontSize: size * 0.52,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                TextSpan(
+                  text: 'Sight',
+                  style: TextStyle(
+                    fontSize: size * 0.52,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.2,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

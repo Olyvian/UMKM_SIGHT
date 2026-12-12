@@ -11,13 +11,6 @@ import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/auth/presentation/widgets/profile_avatar.dart';
 import '../widgets/app_shell.dart';
 
-// ---------- Warna tambahan khusus halaman ini ----------
-const _kRed = Color(0xFFB91C1C);
-const _kRedBg = Color(0xFFFEE2E2);
-const _kBox = Color(0xFFEFF2FB);
-const _kDivider = Color(0x12000000);
-const _kSwitchOff = Color(0xFFC7CAD9);
-
 // =====================================================================
 class ProfileScreens extends StatefulWidget {
   const ProfileScreens({super.key});
@@ -157,7 +150,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(msg),
-        backgroundColor: isError ? _kRed : null,
+        backgroundColor: isError ? AppColors.dangerOf(context) : null,
       ));
   }
 
@@ -344,26 +337,85 @@ class _ProfileScreensState extends State<ProfileScreens> {
   Future<void> _logout() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        title: const Text('Keluar dari akun?',
-            style: TextStyle(fontWeight: FontWeight.w700)),
-        content: const Text(
-            'Kamu perlu masuk lagi untuk membuka data toko di aplikasi ini.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal',
-                style: TextStyle(color: AppColors.textMuted)),
+      builder: (ctx) {
+        final danger = AppColors.dangerOf(ctx);
+        final border = AppColors.borderOf(ctx);
+        final muted = AppColors.textSecondaryOf(ctx);
+        return Dialog(
+          backgroundColor: AppColors.surfaceOf(ctx),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Keluar dari akun?',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimaryOf(ctx),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      icon: Icon(Icons.close_rounded, size: 20, color: muted),
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Anda perlu masuk kembali untuk membuka data toko di aplikasi ini.',
+                  style: TextStyle(fontSize: 13, height: 1.45, color: muted),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: muted,
+                          side: BorderSide(color: border),
+                          minimumSize: const Size.fromHeight(42),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6)),
+                        ),
+                        child: const Text('Batal',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: danger,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size.fromHeight(42),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6)),
+                        ),
+                        child: const Text('Keluar',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Keluar',
-                style: TextStyle(color: _kRed, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (ok != true || !mounted) return;
     context.read<AuthBloc>().add(const AuthLogoutRequested());
@@ -537,7 +589,7 @@ class _ProfileScreensState extends State<ProfileScreens> {
                           icon: Icons.email_outlined,
                           title: 'Ubah Email',
                           subtitle: user?.pendingEmail == null
-                              ? user?.email ?? ''
+                              ? 'Perbarui alamat email akun Anda'
                               : 'Menunggu konfirmasi: ${user!.pendingEmail}',
                           onTap: isUpdating ? null : _editEmail,
                         ),
@@ -554,18 +606,19 @@ class _ProfileScreensState extends State<ProfileScreens> {
                   const SizedBox(height: 16),
                   SoftCard(
                     onTap: _logout,
-                    radius: 6,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: const Row(
+                    radius: 8,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.logout_rounded, color: _kRed, size: 22),
-                        SizedBox(width: 10),
+                        Icon(Icons.logout_rounded,
+                            color: AppColors.dangerOf(context), size: 20),
+                        const SizedBox(width: 8),
                         Text('Keluar Akun',
                             style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: _kRed)),
+                                color: AppColors.dangerOf(context))),
                       ],
                     ),
                   ),
@@ -608,17 +661,6 @@ class _ProfileBar extends StatelessWidget {
             icon: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 22),
           ),
           const SizedBox(width: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.asset(
-              'assets/images/logo.png',
-              width: 28,
-              height: 28,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
-          const SizedBox(width: 8),
           Expanded(
             child: Text('Profil & Pengaturan',
                 maxLines: 1,
@@ -756,19 +798,19 @@ class _ProfileCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: InkWell(
                   onTap: onEdit,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(6),
                   child: SizedBox(
-                    width: 46,
-                    height: 46,
+                    width: 40,
+                    height: 40,
                     child: isUpdating
                         ? const Padding(
-                            padding: EdgeInsets.all(13),
+                            padding: EdgeInsets.all(11),
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.edit_outlined,
-                            size: 22,
-                            color: AppColors.textMuted,
+                            size: 19,
+                            color: textMuted,
                           ),
                   ),
                 ),
@@ -824,16 +866,17 @@ class _MiniStat extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(value,
-              style: const TextStyle(
-                  fontSize: 17,
+              style: TextStyle(
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textDark)),
+                  color: AppColors.textPrimaryOf(context))),
         ),
         const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(label,
-              style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              style: TextStyle(
+                  fontSize: 11.5, color: AppColors.textSecondaryOf(context))),
         ),
       ],
     );
@@ -845,7 +888,7 @@ class _VLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Container(width: 1, height: 28, color: _kDivider);
+      Container(width: 1, height: 26, color: AppColors.borderOf(context));
 }
 
 // ---------- Judul seksi ----------
@@ -858,27 +901,27 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
           Expanded(
             child: Text(title,
-                style: const TextStyle(
-                    fontSize: 20,
+                style: TextStyle(
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textDark)),
+                    color: AppColors.textPrimaryOf(context))),
           ),
           if (action != null)
             InkWell(
               onTap: onAction,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Text(action!,
-                    style: const TextStyle(
-                        fontSize: 16,
+                    style: TextStyle(
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.primary)),
+                        color: AppColors.primaryOf(context))),
               ),
             ),
         ],
@@ -892,7 +935,7 @@ class _Divider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const Divider(height: 1, thickness: 1, color: _kDivider);
+      Divider(height: 1, thickness: 1, color: AppColors.borderOf(context));
 }
 
 class _IconBox extends StatelessWidget {
@@ -901,14 +944,15 @@ class _IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
     return Container(
-      width: 44,
-      height: 44,
+      width: 38,
+      height: 38,
       decoration: BoxDecoration(
-        color: AppColors.chip,
+        color: primary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Icon(icon, size: 22, color: AppColors.primary),
+      child: Icon(icon, size: 19, color: primary),
     );
   }
 }
@@ -923,26 +967,27 @@ class _InfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _IconBox(icon),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textMuted)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondaryOf(context))),
                 const SizedBox(height: 2),
                 Text(value,
-                    style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.3,
+                    style: TextStyle(
+                        fontSize: 14,
+                        height: 1.35,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textDark)),
+                        color: AppColors.textPrimaryOf(context))),
               ],
             ),
           ),
@@ -966,6 +1011,7 @@ class _NavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = AppColors.textSecondaryOf(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
@@ -974,24 +1020,23 @@ class _NavTile extends StatelessWidget {
         child: Row(
           children: [
             _IconBox(icon),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: const TextStyle(
-                          fontSize: 16,
+                      style: TextStyle(
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textDark)),
+                          color: AppColors.textPrimaryOf(context))),
                   const SizedBox(height: 2),
                   Text(subtitle,
-                      style: const TextStyle(
-                          fontSize: 13, color: AppColors.textMuted)),
+                      style: TextStyle(fontSize: 12, color: muted)),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+            Icon(Icons.chevron_right_rounded, color: muted, size: 20),
           ],
         ),
       ),
@@ -1013,8 +1058,10 @@ class _SwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final offTrack = AppColors.borderOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
           Expanded(
@@ -1022,14 +1069,16 @@ class _SwitchTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
-                        fontSize: 16,
+                    style: TextStyle(
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textDark)),
+                        color: AppColors.textPrimaryOf(context))),
                 const SizedBox(height: 2),
                 Text(subtitle,
-                    style: const TextStyle(
-                        fontSize: 13, height: 1.3, color: AppColors.textMuted)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppColors.textSecondaryOf(context))),
               ],
             ),
           ),
@@ -1039,9 +1088,7 @@ class _SwitchTile extends StatelessWidget {
             onChanged: onChanged,
             thumbColor: const WidgetStatePropertyAll(Colors.white),
             trackColor: WidgetStateProperty.resolveWith(
-              (s) => s.contains(WidgetState.selected)
-                  ? AppColors.primary
-                  : _kSwitchOff,
+              (s) => s.contains(WidgetState.selected) ? primary : offTrack,
             ),
             trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
           ),
@@ -1059,21 +1106,27 @@ class _ThresholdPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final surface = AppColors.surfaceOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final border = AppColors.borderOf(context);
+    final muted = AppColors.textSecondaryOf(context);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: _kBox,
+          color: secondaryBg,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Kirim peringatan saat estimasi habis dalam',
-                style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-            const SizedBox(height: 10),
+            Text('Kirim peringatan saat estimasi habis dalam',
+                style: TextStyle(fontSize: 12, color: muted)),
+            const SizedBox(height: 8),
             Row(
               children: [
                 for (final d in const [3, 5, 7]) ...[
@@ -1082,19 +1135,18 @@ class _ThresholdPicker extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 18, vertical: 9),
+                          horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
-                        color:
-                            d == value ? AppColors.primary : AppColors.surface,
+                        color: d == value ? primary : surface,
                         borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                            color: d == value ? primary : border),
                       ),
                       child: Text('$d hari',
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: d == value
-                                  ? Colors.white
-                                  : AppColors.textMuted)),
+                              color: d == value ? Colors.white : muted)),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1135,9 +1187,9 @@ Future<List<String>?> _showFormSheet(
   return showModalBottomSheet<List<String>>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.surfaceOf(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (_) => _FormSheet(
       title: title,
@@ -1190,6 +1242,12 @@ class _FormSheetState extends State<_FormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final border = AppColors.borderOf(context);
+
     return Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -1202,58 +1260,55 @@ class _FormSheetState extends State<_FormSheet> {
             children: [
               Center(
                 child: Container(
-                  width: 40,
+                  width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.hint,
+                    color: border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
               Text(widget.title,
-                  style: const TextStyle(
-                      fontSize: 22,
+                  style: TextStyle(
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textDark)),
+                      color: textPrimary)),
               if (widget.subtitle != null) ...[
                 const SizedBox(height: 4),
                 Text(widget.subtitle!,
-                    style: const TextStyle(
-                        fontSize: 14, color: AppColors.textMuted)),
+                    style: TextStyle(fontSize: 13, color: textMuted)),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               for (var i = 0; i < widget.fields.length; i++) ...[
                 Text(widget.fields[i].label,
-                    style: const TextStyle(
-                        fontSize: 13,
+                    style: TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textMuted)),
+                        color: textMuted)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: _ctrls[i],
                   obscureText: widget.fields[i].obscure,
                   maxLines: widget.fields[i].maxLines,
                   keyboardType: widget.fields[i].keyboard,
-                  cursorColor: AppColors.primary,
+                  cursorColor: primary,
                   onChanged: (_) {
                     if (_error != null) setState(() => _error = null);
                   },
-                  style:
-                      const TextStyle(fontSize: 16, color: AppColors.textDark),
+                  style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration: InputDecoration(
                     filled: true,
-                    fillColor: AppColors.chip,
+                    fillColor: secondaryBg,
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
+                        horizontal: 14, vertical: 12),
+                    enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(6),
-                      borderSide: BorderSide.none,
+                      borderSide: BorderSide(color: border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                      borderSide: BorderSide(color: primary, width: 1.5),
                     ),
                   ),
                 ),
@@ -1264,26 +1319,26 @@ class _FormSheetState extends State<_FormSheet> {
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 14),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: _kRedBg,
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.dangerBgOf(context),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(_error!,
-                      style: const TextStyle(
-                          fontSize: 13,
+                      style: TextStyle(
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w500,
-                          color: _kRed)),
+                          color: AppColors.dangerOf(context))),
                 ),
               FilledButton(
                 onPressed: _save,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: primary,
                   foregroundColor: Colors.white,
                   elevation: 0,
-                  minimumSize: const Size.fromHeight(54),
+                  minimumSize: const Size.fromHeight(46),
                   textStyle: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600),
+                      fontSize: 14, fontWeight: FontWeight.w600),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(6)),
                 ),

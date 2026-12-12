@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../data/models/category_option.dart';
 import '../../data/models/product_overview.dart';
 
@@ -81,7 +82,6 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   late final TextEditingController _stockCodeController;
   late final TextEditingController _nameController;
   late final TextEditingController _unitController;
-  late final TextEditingController _priceController;
   late final TextEditingController _thresholdController;
   late final TextEditingController _initialStockController;
   late bool _isMonitored;
@@ -106,8 +106,6 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     _stockCodeController = TextEditingController(text: product?.stockCode);
     _nameController = TextEditingController(text: product?.name);
     _unitController = TextEditingController(text: product?.unit);
-    _priceController =
-        TextEditingController(text: product?.unitPrice.toString() ?? '0');
     _thresholdController = TextEditingController(
       text: product?.reorderThreshold.toString() ?? '5',
     );
@@ -125,22 +123,39 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     _stockCodeController.dispose();
     _nameController.dispose();
     _unitController.dispose();
-    _priceController.dispose();
     _thresholdController.dispose();
     _initialStockController.dispose();
     super.dispose();
   }
 
+  String _generateSku(String name) {
+    final letters = name
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final prefix = letters.isEmpty
+        ? 'PRD'
+        : (letters.length > 8 ? letters.substring(0, 8) : letters);
+    final suffix = (DateTime.now().millisecondsSinceEpoch % 10000)
+        .toString()
+        .padLeft(4, '0');
+    return '$prefix-$suffix';
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final isEditing = widget.product != null;
+    final rawSku = _stockCodeController.text.trim().toUpperCase();
+    final stockCode = isEditing
+        ? widget.product!.stockCode
+        : (rawSku.isEmpty ? _generateSku(_nameController.text.trim()) : rawSku);
 
     Navigator.of(context).pop(
       ProductFormData(
-        stockCode: _stockCodeController.text.trim().toUpperCase(),
+        stockCode: stockCode,
         name: _nameController.text.trim(),
         unit: isEditing ? _unitController.text.trim() : _selectedUnit ?? 'pcs',
-        unitPrice: isEditing ? double.parse(_priceController.text.trim()) : 0,
+        unitPrice: isEditing ? widget.product!.unitPrice : 0,
         reorderThreshold: int.parse(_thresholdController.text.trim()),
         isMonitored: isEditing ? _isMonitored : true,
         initialStock:
@@ -151,10 +166,11 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     );
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage(ImageSource source) async {
+    final sourceLabel = source == ImageSource.camera ? 'Kamera' : 'Galeri';
     try {
       final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
+        source: source,
         imageQuality: 85,
         maxWidth: 1600,
         maxHeight: 1600,
@@ -183,11 +199,48 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       }
     } on PlatformException catch (error) {
       _showImageError(
-        'Galeri tidak dapat dibuka: ${error.message ?? error.code}',
+        '$sourceLabel tidak dapat dibuka: ${error.message ?? error.code}',
       );
     } catch (error) {
       _showImageError('Gambar tidak dapat dibaca: $error');
     }
+  }
+
+  Widget _buildImageActionButtons() {
+    final primary = AppColors.primaryOf(context);
+    final border = AppColors.borderOf(context);
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: primary,
+      side: BorderSide(color: border),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+      ),
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    );
+
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _pickImage(ImageSource.camera),
+            icon: const Icon(Icons.camera_alt_outlined, size: 16),
+            label: const Text('Kamera', maxLines: 1, overflow: TextOverflow.ellipsis),
+            style: style,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const ValueKey('product-image-picker'),
+            onPressed: () => _pickImage(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined, size: 16),
+            label: const Text('Galeri', maxLines: 1, overflow: TextOverflow.ellipsis),
+            style: style,
+          ),
+        ),
+      ],
+    );
   }
 
   void _showImageError(String message) {
@@ -203,35 +256,36 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   }
 
   InputDecoration _inputDecoration(String hint) {
+    final borderColor = AppColors.borderOf(context);
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: 13,
-        color: Theme.of(context).hintColor,
+        color: AppColors.textHintOf(context),
       ),
       isDense: true,
       filled: true,
-      fillColor: Theme.of(context).colorScheme.surface,
+      fillColor: AppColors.surfaceSecondaryOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFD8E0EA)),
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFD8E0EA)),
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFF174EA6), width: 1.3),
+        borderSide: BorderSide(color: AppColors.primaryOf(context), width: 1.3),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFB3261E)),
+        borderSide: BorderSide(color: AppColors.dangerOf(context)),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFB3261E), width: 1.3),
+        borderSide: BorderSide(color: AppColors.dangerOf(context), width: 1.3),
       ),
     );
   }
@@ -241,10 +295,10 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       padding: const EdgeInsets.only(bottom: 5),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF16233A),
+          color: AppColors.textSecondaryOf(context),
         ),
       ),
     );
@@ -260,15 +314,6 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         textCapitalization: TextCapitalization.words,
         decoration: _inputDecoration('Contoh: Kopi Bubuk 200g'),
         validator: (value) => _required(value, 'Nama produk'),
-      ),
-      const SizedBox(height: 10),
-      _fieldLabel('Kode produk / SKU *'),
-      TextFormField(
-        key: const ValueKey('product-sku'),
-        controller: _stockCodeController,
-        textCapitalization: TextCapitalization.characters,
-        decoration: _inputDecoration('Contoh: KOP-001'),
-        validator: (value) => _required(value, 'Kode SKU'),
       ),
       const SizedBox(height: 10),
       Row(
@@ -406,27 +451,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const ValueKey('product-image-picker'),
-              onPressed: _pickImage,
-              icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(
-                _selectedImage == null
-                    ? 'Pilih foto dari galeri'
-                    : 'Ganti foto',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF174EA6),
-                side: const BorderSide(color: Color(0xFFD8E0EA)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: _buildImageActionButtons()),
         ],
       ),
       const Padding(
@@ -447,14 +472,6 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         textCapitalization: TextCapitalization.words,
         decoration: _inputDecoration('Nama produk'),
         validator: (value) => _required(value, 'Nama produk'),
-      ),
-      const SizedBox(height: 10),
-      _fieldLabel('Kode SKU'),
-      TextFormField(
-        controller: _stockCodeController,
-        textCapitalization: TextCapitalization.characters,
-        decoration: _inputDecoration('Kode SKU'),
-        validator: (value) => _required(value, 'Kode SKU'),
       ),
       const SizedBox(height: 10),
       _fieldLabel('Kategori'),
@@ -489,23 +506,6 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         controller: _unitController,
         decoration: _inputDecoration('Satuan'),
         validator: (value) => _required(value, 'Satuan'),
-      ),
-      const SizedBox(height: 10),
-      _fieldLabel('Harga satuan'),
-      TextFormField(
-        controller: _priceController,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
-        ],
-        decoration: _inputDecoration('0').copyWith(prefixText: 'Rp '),
-        validator: (value) {
-          final price = double.tryParse(value?.trim() ?? '');
-          if (price == null || price < 0) {
-            return 'Masukkan harga yang valid.';
-          }
-          return null;
-        },
       ),
       const SizedBox(height: 10),
       _fieldLabel('Batas minimum stok'),
@@ -552,15 +552,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: TextButton.icon(
-              onPressed: _pickImage,
-              icon: const Icon(Icons.photo_library_outlined),
-              label: Text(
-                _selectedImage == null ? 'Pilih dari galeri' : 'Ganti gambar',
-              ),
-            ),
-          ),
+          Expanded(child: _buildImageActionButtons()),
         ],
       ),
     ];
@@ -574,8 +566,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      backgroundColor: AppColors.surfaceOf(context),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Form(
@@ -591,10 +583,10 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF16233A),
+                          color: AppColors.textPrimaryOf(context),
                         ),
                       ),
                     ),
@@ -602,7 +594,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                       tooltip: 'Tutup',
                       visualDensity: VisualDensity.compact,
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: Icon(Icons.close_rounded,
+                          size: 18, color: AppColors.textSecondaryOf(context)),
                     ),
                   ],
                 ),
@@ -610,9 +603,9 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   isEditing
                       ? 'Perbarui detail produk.'
                       : 'Lengkapi detail produk baru untuk tokomu.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -628,8 +621,10 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         child: TextButton(
                           onPressed: () => Navigator.of(context).pop(),
                           style: TextButton.styleFrom(
-                            backgroundColor: const Color(0xFFF3F5F8),
-                            foregroundColor: const Color(0xFF334155),
+                            backgroundColor:
+                                AppColors.surfaceSecondaryOf(context),
+                            foregroundColor:
+                                AppColors.textSecondaryOf(context),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(6),
                             ),
@@ -645,8 +640,9 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         child: FilledButton(
                           onPressed: _save,
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF174EA6),
+                            backgroundColor: AppColors.primary,
                             foregroundColor: Colors.white,
+                            elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(6),
                             ),
@@ -679,9 +675,10 @@ class _ImagePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: Color(0xFFE2E8F0),
-      child: Icon(Icons.image_outlined, color: Color(0xFF64748B)),
+    return ColoredBox(
+      color: AppColors.surfaceSecondaryOf(context),
+      child: Icon(Icons.image_outlined,
+          color: AppColors.textHintOf(context), size: 20),
     );
   }
 }

@@ -12,20 +12,6 @@ import '../../features/products/data/repositories/product_repository.dart';
 import '../../features/products/presentation/widgets/product_form_dialog.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/stock_in_sheet.dart';
-import 'profile_screens.dart';
-
-// ---------- Warna tambahan khusus halaman ini ----------
-const _kRedText = Color(0xFFB91C1C);
-const _kRedBg = Color(0xFFFEE2E2);
-const _kBrown = Color(0xFF9A3412);
-const _kOrangeBg = Color(0xFFFFEDE0);
-const _kGreen = Color(0xFF15803D);
-const _kGreenBg = Color(0xFFDCFCE7);
-const _kGrey = Color(0xFF334155);
-const _kBox = Color(0xFFEFF2FB);
-const _kInBg = Color(0xFFDDE5FF);
-const _kInFg = Color(0xFF1D4ED8);
-const _kDivider = Color(0x12000000);
 
 // ---------- Helper tanggal ----------
 const _monthsShort = [
@@ -110,16 +96,35 @@ class _ProductDetailData {
   }
 }
 
-({String label, Color fg, Color bg}) _statusStyle(DetailStatus s) {
+({String label, Color fg, Color bg}) _statusStyle(
+  BuildContext context,
+  DetailStatus s,
+) {
   switch (s) {
     case DetailStatus.habis:
-      return (label: 'Stok habis', fg: _kRedText, bg: _kRedBg);
+      return (
+        label: 'Stok Habis',
+        fg: AppColors.dangerOf(context),
+        bg: AppColors.dangerBgOf(context),
+      );
     case DetailStatus.restock:
-      return (label: 'Segera restock', fg: _kBrown, bg: _kOrangeBg);
+      return (
+        label: 'Segera Restock',
+        fg: AppColors.warningOf(context),
+        bg: AppColors.warningBgOf(context),
+      );
     case DetailStatus.pantau:
-      return (label: 'Perlu dipantau', fg: _kGrey, bg: AppColors.chip);
+      return (
+        label: 'Perlu Dipantau',
+        fg: AppColors.warningOf(context),
+        bg: AppColors.warningBgOf(context),
+      );
     case DetailStatus.aman:
-      return (label: 'Stok aman', fg: _kGreen, bg: _kGreenBg);
+      return (
+        label: 'Stok Aman',
+        fg: AppColors.successOf(context),
+        bg: AppColors.successBgOf(context),
+      );
   }
 }
 
@@ -220,7 +225,7 @@ class _ProductDetailScreensState extends State<ProductDetailScreens> {
       ..showSnackBar(
         SnackBar(
           content: Text(msg),
-          backgroundColor: isError ? _kRedText : null,
+          backgroundColor: isError ? AppColors.dangerOf(context) : null,
         ),
       );
   }
@@ -343,13 +348,14 @@ class _ProductDetailScreensState extends State<ProductDetailScreens> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 48, color: _kRedText),
+              Icon(Icons.error_outline_rounded,
+                  size: 48, color: AppColors.dangerOf(context)),
               const SizedBox(height: 12),
               Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+                style: TextStyle(
+                    fontSize: 14, color: AppColors.textSecondaryOf(context)),
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
@@ -423,22 +429,25 @@ class _ProductPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
     return SoftCard(
       onTap: onTap,
-      radius: 6,
+      radius: 8,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
-          SizedBox(width: 12),
+          Icon(Icons.swap_horiz_rounded, color: primary, size: 20),
+          const SizedBox(width: 10),
           Expanded(
             child: Text('Lihat produk lain',
                 style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textDark)),
+                    color: textPrimary)),
           ),
-          Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textMuted),
+          Icon(Icons.keyboard_arrow_down_rounded, color: textMuted, size: 20),
         ],
       ),
     );
@@ -451,53 +460,30 @@ class _DetailBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 10, 20, 10),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        boxShadow: [
-          BoxShadow(
-              color: AppColors.shadow, blurRadius: 10, offset: Offset(0, 2)),
-        ],
+      padding: const EdgeInsets.fromLTRB(8, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        border: Border(
+          bottom: BorderSide(color: AppColors.borderOf(context), width: 1),
+        ),
       ),
       child: Row(
         children: [
           IconButton(
             onPressed: () => Navigator.maybePop(context),
-            icon: const Icon(Icons.arrow_back_rounded,
-                color: AppColors.textDark, size: 26),
+            icon: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 22),
           ),
           const SizedBox(width: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.asset(
-              'assets/images/logo.png',
-              width: 28,
-              height: 28,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text('Detail Produk',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textDark)),
-          ),
-          GestureDetector(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ProfileScreens()),
-            ),
-            child: const CircleAvatar(
-              radius: 16,
-              backgroundColor: AppColors.primary,
-              child: Icon(Icons.person_outline_rounded, color: Colors.white),
-            ),
+                    color: textPrimary)),
           ),
         ],
       ),
@@ -513,43 +499,61 @@ class _MonitorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = isMonitored
+        ? AppColors.successOf(context)
+        : AppColors.textSecondaryOf(context);
+    final bg = isMonitored
+        ? AppColors.successBgOf(context)
+        : AppColors.surfaceSecondaryOf(context);
+    final border = AppColors.borderOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+
     return Row(
       children: [
-        const SizedBox(width: 4),
         Container(
-          width: 10,
-          height: 10,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: isMonitored ? AppColors.primary : AppColors.hint,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            isMonitored
-                ? 'STATUS PEMANTAUAN AKTIF'
-                : 'PEMANTAUAN NONAKTIF',
-            style: const TextStyle(
-              fontSize: 13,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textMuted,
-            ),
-          ),
-        ),
-        Material(
-          color: AppColors.chip,
-          borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            onTap: onEdit,
+            color: bg,
             borderRadius: BorderRadius.circular(6),
-            child: const SizedBox(
-              width: 46,
-              height: 46,
-              child: Icon(Icons.edit_outlined,
-                  size: 22, color: AppColors.textDark),
-            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                isMonitored ? 'Pemantauan aktif' : 'Pemantauan nonaktif',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Spacer(),
+        OutlinedButton.icon(
+          onPressed: onEdit,
+          icon: Icon(Icons.edit_outlined, size: 15, color: textPrimary),
+          label: Text('Edit',
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary)),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: AppColors.surfaceOf(context),
+            side: BorderSide(color: border),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           ),
         ),
       ],
@@ -575,8 +579,8 @@ class _SectionTitle extends StatelessWidget {
           Expanded(
             child: Text(title,
                 style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                     color: textPrimary)),
           ),
           if (trailing != null)
@@ -594,83 +598,122 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = _statusStyle(d.status);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = _statusStyle(context, d.status);
     final divisor = d.threshold > 0 ? d.threshold * 2 : 20;
     final ratio = (d.stock / divisor).clamp(0.0, 1.0);
-    final barColor = d.status == DetailStatus.aman ? _kGreen : s.fg;
     final textPrimary = AppColors.textPrimaryOf(context);
     final textMuted = AppColors.textSecondaryOf(context);
+    final secondaryBg = AppColors.surfaceSecondaryOf(context);
+    final border = AppColors.borderOf(context);
 
-    return SoftCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(d.name,
-                    style: TextStyle(
-                        fontSize: 16,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary)),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: s.bg,
-                  borderRadius: BorderRadius.circular(6),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: border),
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0A0F172A),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
                 ),
-                child: Text(s.label,
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: s.fg)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text('${d.sku}  •  ${d.category}',
-              style: TextStyle(fontSize: 12, color: textMuted)),
-          const SizedBox(height: 12),
-          const Text('Sisa Stok Saat Ini',
-              style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
-          const SizedBox(height: 2),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                    text: '${d.stock}',
-                    style: TextStyle(
-                        fontSize: 44,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: d.stock == 0 ? _kRedText : AppColors.textDark)),
-                TextSpan(
-                    text: ' ${d.unit}',
-                    style: const TextStyle(
-                        fontSize: 20, color: AppColors.textMuted)),
               ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3.5, color: s.fg),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(d.name,
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      height: 1.3,
+                                      fontWeight: FontWeight.w700,
+                                      color: textPrimary)),
+                              const SizedBox(height: 2),
+                              Text(d.category,
+                                  style: TextStyle(
+                                      fontSize: 12, color: textMuted)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: s.bg,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(s.label,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: s.fg)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Sisa stok saat ini',
+                        style: TextStyle(fontSize: 12, color: textMuted)),
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                              text: '${d.stock}',
+                              style: TextStyle(
+                                  fontSize: 28,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w700,
+                                  color: d.stock == 0
+                                      ? AppColors.dangerOf(context)
+                                      : textPrimary)),
+                          TextSpan(
+                              text: ' ${d.unit}',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: textMuted)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: ratio.toDouble(),
+                        minHeight: 6,
+                        backgroundColor: secondaryBg,
+                        valueColor: AlwaysStoppedAnimation(s.fg),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Ambang batas restock: ${d.threshold} ${d.unit}',
+                        style: TextStyle(fontSize: 12, color: textMuted)),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: ratio.toDouble(),
-              minHeight: 8,
-              backgroundColor: AppColors.chip,
-              valueColor: AlwaysStoppedAnimation(barColor),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text('Ambang batas restock: ${d.threshold} ${d.unit}',
-              style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -685,6 +728,12 @@ class _ForecastInfo extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = d.daysLeft!;
     final isUrgent = days <= 3;
+    final accent = isUrgent
+        ? AppColors.dangerOf(context)
+        : AppColors.warningOf(context);
+    final accentBg = isUrgent
+        ? AppColors.dangerBgOf(context)
+        : AppColors.warningBgOf(context);
     final title = days == 0
         ? 'Stok sudah habis hari ini'
         : days == 1
@@ -693,48 +742,50 @@ class _ForecastInfo extends StatelessWidget {
     final dateText = days == 0 ? 'hari ini' : _long(_dayOffset(days));
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isUrgent ? _kRedBg : _kBox,
+        color: accentBg,
         borderRadius: BorderRadius.circular(8),
-        border: isUrgent ? Border.all(color: _kRedText, width: 1) : null,
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: isUrgent ? _kRedText : _kBrown,
-              borderRadius: BorderRadius.circular(8),
+              color: accent,
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(
-              isUrgent ? Icons.error_outline_rounded : Icons.hourglass_bottom_rounded,
+              isUrgent
+                  ? Icons.error_outline_rounded
+                  : Icons.hourglass_bottom_rounded,
               color: Colors.white,
-              size: 22,
+              size: 19,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
                     style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         height: 1.3,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: isUrgent
-                            ? _kRedText
+                            ? accent
                             : AppColors.textPrimaryOf(context))),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                     'Estimasi stok habis pada $dateText. '
                     'Lakukan restock sebelum stok kosong.',
                     style: TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
+                        fontSize: 12.5,
+                        height: 1.4,
                         color: AppColors.textSecondaryOf(context))),
               ],
             ),
@@ -750,23 +801,18 @@ class _NoForecast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: _kBox,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Row(
+    final muted = AppColors.textSecondaryOf(context);
+    return SoftCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
-          SizedBox(width: 12),
+          Icon(Icons.info_outline_rounded, color: muted, size: 19),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
                 'Belum ada prediksi stok untuk produk ini. Prediksi akan tersedia setelah ada data penjualan.',
-                style: TextStyle(
-                    fontSize: 14, height: 1.4, color: AppColors.textMuted)),
+                style: TextStyle(fontSize: 12.5, height: 1.4, color: muted)),
           ),
         ],
       ),
@@ -790,26 +836,30 @@ class _ChartCard extends StatelessWidget {
     final forecastRange =
         '${_short(_dayOffset(1))} - ${_short(_dayOffset(horizon))}';
 
+    final primary = AppColors.primaryOf(context);
+    final muted = AppColors.textSecondaryOf(context);
+    final gridColor = AppColors.borderOf(context);
+    final warningColor = AppColors.warningOf(context);
+
     return SoftCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 18,
+            spacing: 16,
             runSpacing: 6,
             children: [
+              _Legend(color: muted, text: 'Aktual ($actualRange)'),
               _Legend(
-                  color: AppColors.textMuted, text: 'Aktual ($actualRange)'),
-              _Legend(
-                  color: AppColors.primary,
+                  color: primary,
                   text: 'Prediksi ($forecastRange)',
                   bold: true),
             ],
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 230,
+            height: 220,
             child: TweenAnimationBuilder<double>(
               key: ValueKey(d.sku),
               tween: Tween(begin: 0, end: 1),
@@ -826,15 +876,18 @@ class _ChartCard extends StatelessWidget {
                   depletionLabel:
                       days == 0 ? 'Hari ini' : _short(_dayOffset(days)),
                   progress: progress,
+                  primaryColor: primary,
+                  mutedColor: muted,
+                  gridColor: gridColor,
+                  warningColor: warningColor,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
               'Ini adalah perkiraan, bukan jaminan pasti. Stok bisa berubah sesuai penjualan sebenarnya.',
-              style: TextStyle(
-                  fontSize: 13, height: 1.4, color: AppColors.textMuted)),
+              style: TextStyle(fontSize: 12, height: 1.4, color: muted)),
         ],
       ),
     );
@@ -853,16 +906,18 @@ class _Legend extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 10,
-          height: 10,
+          width: 9,
+          height: 9,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
         Text(text,
             style: TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-                color: bold ? AppColors.textDark : AppColors.textMuted)),
+                color: bold
+                    ? AppColors.textPrimaryOf(context)
+                    : AppColors.textSecondaryOf(context))),
       ],
     );
   }
@@ -873,6 +928,10 @@ class _StockChartPainter extends CustomPainter {
   final int stock, daysLeft, horizon;
   final double rate, progress;
   final String depletionLabel;
+  final Color primaryColor;
+  final Color mutedColor;
+  final Color gridColor;
+  final Color warningColor;
 
   const _StockChartPainter({
     required this.history,
@@ -882,10 +941,11 @@ class _StockChartPainter extends CustomPainter {
     required this.horizon,
     required this.depletionLabel,
     required this.progress,
+    required this.primaryColor,
+    required this.mutedColor,
+    required this.gridColor,
+    required this.warningColor,
   });
-
-  static const _grid = Color(0x14000000);
-  static const _line = Color(0xFF475569);
 
   void _dashed(Canvas canvas, Path path, Paint paint,
       {double dash = 7, double gap = 5}) {
@@ -917,7 +977,7 @@ class _StockChartPainter extends CustomPainter {
     double yOf(double v) => top + chartH * (1 - v / maxV);
 
     final grid = Paint()
-      ..color = _grid
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i < 2; i++) {
       final y = top + chartH * i / 2;
@@ -929,14 +989,14 @@ class _StockChartPainter extends CustomPainter {
         ..moveTo(sideL, chartBottom)
         ..lineTo(size.width - sideR, chartBottom),
       Paint()
-        ..color = _grid
+        ..color = gridColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
       dash: 3,
       gap: 4,
     );
-    final habis = _tp(
-        'Habis (0)', const TextStyle(fontSize: 12, color: AppColors.textMuted));
+    final habis =
+        _tp('Habis (0)', TextStyle(fontSize: 11, color: mutedColor));
     habis.paint(
         canvas,
         Offset(
@@ -957,23 +1017,26 @@ class _StockChartPainter extends CustomPainter {
     canvas.drawPath(
       actualArea,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x26475569), Color(0x00475569)],
+          colors: [
+            mutedColor.withValues(alpha: 0.16),
+            mutedColor.withValues(alpha: 0.0),
+          ],
         ).createShader(Rect.fromLTRB(sideL, top, size.width, chartBottom)),
     );
     canvas.drawPath(
       actualLine,
       Paint()
-        ..color = _line
+        ..color = mutedColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
     for (final p in actualPts.take(actualPts.length - 1)) {
-      canvas.drawCircle(p, 3.5, Paint()..color = _line);
+      canvas.drawCircle(p, 3.5, Paint()..color = mutedColor);
     }
 
     final tx = xOf(0);
@@ -983,14 +1046,14 @@ class _StockChartPainter extends CustomPainter {
         ..moveTo(tx, top - 4)
         ..lineTo(tx, chartBottom + 6),
       Paint()
-        ..color = const Color(0x80475569)
+        ..color = mutedColor.withValues(alpha: 0.5)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
       dash: 4,
       gap: 4,
     );
-    final hariIni = _tp(
-        'Hari Ini', const TextStyle(fontSize: 12, color: AppColors.textMuted));
+    final hariIni =
+        _tp('Hari Ini', TextStyle(fontSize: 11, color: mutedColor));
     hariIni.paint(canvas, Offset(tx + 6, 0));
 
     final effectiveRate =
@@ -1015,17 +1078,20 @@ class _StockChartPainter extends CustomPainter {
     canvas.drawPath(
       forecastArea,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x332563EB), Color(0x002563EB)],
+          colors: [
+            primaryColor.withValues(alpha: 0.2),
+            primaryColor.withValues(alpha: 0.0),
+          ],
         ).createShader(Rect.fromLTRB(tx, top, size.width, chartBottom)),
     );
     _dashed(
       canvas,
       forecastLine,
       Paint()
-        ..color = AppColors.primary
+        ..color = primaryColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round,
@@ -1033,16 +1099,18 @@ class _StockChartPainter extends CustomPainter {
     canvas.restore();
 
     canvas.drawCircle(pts.first, 6.5, Paint()..color = Colors.white);
-    canvas.drawCircle(pts.first, 4.5, Paint()..color = AppColors.primary);
+    canvas.drawCircle(pts.first, 4.5, Paint()..color = primaryColor);
 
     if (daysLeft <= horizon && progress >= 0.999) {
       final p = Offset(xOf(daysLeft), chartBottom);
       canvas.drawCircle(p, 7, Paint()..color = Colors.white);
-      canvas.drawCircle(p, 5, Paint()..color = _kBrown);
+      canvas.drawCircle(p, 5, Paint()..color = warningColor);
       final label = _tp(
           depletionLabel,
-          const TextStyle(
-              fontSize: 13, fontWeight: FontWeight.w700, color: _kBrown));
+          TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: warningColor));
       final x = (p.dx - label.width / 2)
           .clamp(0.0, size.width - label.width)
           .toDouble();
@@ -1055,7 +1123,9 @@ class _StockChartPainter extends CustomPainter {
       old.progress != progress ||
       old.stock != stock ||
       old.rate != rate ||
-      old.horizon != horizon;
+      old.horizon != horizon ||
+      old.primaryColor != primaryColor ||
+      old.mutedColor != mutedColor;
 }
 
 // ---------- Rekomendasi restock ----------
@@ -1064,9 +1134,12 @@ class _RecommendationCard extends StatelessWidget {
   final VoidCallback onStockIn;
   const _RecommendationCard({required this.d, required this.onStockIn});
 
-  InlineSpan _message() {
-    const base =
-        TextStyle(fontSize: 16, height: 1.5, color: AppColors.textDark);
+  InlineSpan _message(BuildContext context) {
+    final base = TextStyle(
+      fontSize: 13.5,
+      height: 1.45,
+      color: AppColors.textPrimaryOf(context),
+    );
     final days = d.daysLeft;
 
     if (days == null) {
@@ -1080,15 +1153,12 @@ class _RecommendationCard extends StatelessWidget {
     if (d.status == DetailStatus.aman) {
       return TextSpan(
         style: base,
-        text:
-            'Stok masih aman. Perkiraan cukup sampai $dateText.',
+        text: 'Stok masih aman. Perkiraan cukup sampai $dateText.',
       );
     }
 
     final untilDeadline = days - d.leadDays;
-    final when = untilDeadline <= 0
-        ? ' secepatnya'
-        : ' sebelum $dateText';
+    final when = untilDeadline <= 0 ? ' secepatnya' : ' sebelum $dateText';
 
     return TextSpan(
       style: base,
@@ -1110,36 +1180,41 @@ class _RecommendationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
     return SoftCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.verified_outlined,
-                    color: AppColors.primary, size: 28),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(Icons.verified_outlined, color: primary, size: 19),
               ),
-              const SizedBox(width: 14),
-              Expanded(child: Text.rich(_message())),
+              const SizedBox(width: 12),
+              Expanded(child: Text.rich(_message(context))),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: onStockIn,
-              icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
+              icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
               label: const Text('Tambah Stok Masuk'),
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: primary,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 minimumSize: const Size.fromHeight(44),
                 textStyle:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(6)),
               ),
@@ -1159,25 +1234,27 @@ class _MovesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (d.moves.isEmpty) {
-      return const SoftCard(
-        padding: EdgeInsets.all(20),
+      return SoftCard(
+        padding: const EdgeInsets.all(18),
         child: Center(
           child: Text(
             'Belum ada riwayat pergerakan stok untuk produk ini.',
-            style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+            style: TextStyle(
+                fontSize: 13, color: AppColors.textSecondaryOf(context)),
           ),
         ),
       );
     }
 
+    final border = AppColors.borderOf(context);
     return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: Column(
         children: [
           for (var i = 0; i < d.moves.length; i++) ...[
             _MoveRow(move: d.moves[i], unit: d.unit),
             if (i != d.moves.length - 1)
-              const Divider(height: 1, thickness: 1, color: _kDivider),
+              Divider(height: 1, thickness: 1, color: border),
           ],
         ],
       ),
@@ -1202,66 +1279,58 @@ class _MoveRow extends StatelessWidget {
         : isAdj
             ? 'Koreksi Stok'
             : 'Stok Masuk';
-    final sign = isSale
-        ? '-'
-        : isAdj
-            ? (move.stockAfter >= move.stockBefore ? '+' : '-')
-            : '+';
+    final isPositive = isAdj ? move.stockAfter >= move.stockBefore : !isSale;
+    final sign = isPositive ? '+' : '-';
+
+    final accent = isAdj
+        ? AppColors.primaryOf(context)
+        : isSale
+            ? AppColors.dangerOf(context)
+            : AppColors.successOf(context);
+    final accentBg = isAdj
+        ? AppColors.primaryOf(context).withValues(alpha: 0.10)
+        : isSale
+            ? AppColors.dangerBgOf(context)
+            : AppColors.successBgOf(context);
+    final deltaColor =
+        isPositive ? AppColors.successOf(context) : AppColors.dangerOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: isSale || isAdj ? AppColors.chip : _kInBg,
+              color: accentBg,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(
               isSale
-                  ? Icons.shopping_bag_outlined
+                  ? Icons.north_east_rounded
                   : isAdj
-                      ? Icons.tune_rounded
-                      : Icons.move_to_inbox_outlined,
-              color: isSale || isAdj ? AppColors.textDark : _kInFg,
-              size: 22,
+                      ? Icons.sync_alt_rounded
+                      : Icons.south_west_rounded,
+              color: accent,
+              size: 18,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textDark)),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: isSale ? _kRedBg : _kInBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text('$sign${move.quantity} $unit',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: isSale ? _kRedText : _kInFg)),
-                    ),
-                  ],
-                ),
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary)),
                 const SizedBox(height: 2),
                 Text('${_short(t)}, $time',
-                    style: const TextStyle(
-                        fontSize: 14, color: AppColors.textMuted)),
+                    style: TextStyle(fontSize: 12, color: textMuted)),
               ],
             ),
           ),
@@ -1269,13 +1338,14 @@ class _MoveRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text('Sisa',
-                  style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-              Text('${move.stockAfter} $unit',
+              Text('$sign${move.quantity}',
                   style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimaryOf(context))),
+                      color: deltaColor)),
+              const SizedBox(height: 2),
+              Text('Sisa ${move.stockAfter} $unit',
+                  style: TextStyle(fontSize: 11.5, color: textMuted)),
             ],
           ),
         ],
@@ -1313,7 +1383,7 @@ class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
     final filtered = widget.products.where((p) {
       if (q.isEmpty) return true;
       return p.name.toLowerCase().contains(q) ||
-          p.stockCode.toLowerCase().contains(q);
+          (p.category?.toLowerCase().contains(q) ?? false);
     }).toList();
 
     return SafeArea(
@@ -1359,17 +1429,19 @@ class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
               const SizedBox(height: 10),
               TextField(
                 onChanged: (v) => setState(() => _query = v),
+                textAlignVertical: TextAlignVertical.center,
                 style: TextStyle(fontSize: 13, color: textPrimary),
                 decoration: InputDecoration(
-                  hintText: 'Cari nama atau SKU...',
+                  hintText: 'Cari nama produk atau kategori...',
                   hintStyle: TextStyle(fontSize: 13, color: textMuted),
                   prefixIcon: Icon(Icons.search_rounded,
                       size: 18, color: textMuted),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 38, minHeight: 40),
                   filled: true,
                   fillColor: secondaryBg,
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide.none,
@@ -1431,7 +1503,7 @@ class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${p.stockCode}  •  ${p.category ?? "Umum"}',
+                                          p.category ?? 'Umum',
                                           style: TextStyle(
                                               fontSize: 12, color: textMuted),
                                         ),
@@ -1444,11 +1516,11 @@ class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
                                         horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: isOut
-                                          ? _kRedBg
+                                          ? AppColors.dangerBgOf(context)
                                           : isLow
-                                              ? _kOrangeBg
-                                              : _kGreenBg,
-                                      borderRadius: BorderRadius.circular(6),
+                                              ? AppColors.warningBgOf(context)
+                                              : AppColors.successBgOf(context),
+                                      borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
                                       '${p.currentStock} ${p.unit}',
@@ -1456,10 +1528,10 @@ class _DetailProductPickerSheetState extends State<_DetailProductPickerSheet> {
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         color: isOut
-                                            ? _kRedText
+                                            ? AppColors.dangerOf(context)
                                             : isLow
-                                                ? _kBrown
-                                                : _kGreen,
+                                                ? AppColors.warningOf(context)
+                                                : AppColors.successOf(context),
                                       ),
                                     ),
                                   ),
