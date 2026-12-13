@@ -32,6 +32,7 @@ dependencies:
   # UI
   google_fonts: ^6.2.1
   image_picker: ^1.1.2
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_test:
@@ -43,3 +44,7 @@ flutter:
   assets:
     - assets/images/Ilustrasi_toko_digital.png
     - assets/images/logo.png
+    - assets/images/motion_logo.mp4
+    - assets/images/kelola_stok.png
+    - assets/images/prediksi_stok.png
+    - assets/images/pantau_performa.png

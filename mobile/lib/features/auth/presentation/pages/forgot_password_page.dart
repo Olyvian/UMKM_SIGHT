@@ -7,7 +7,6 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../data/repositories/auth_repository.dart';
-import '../widgets/auth_scaffold.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/info_note.dart';
@@ -65,148 +64,194 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   void _showError(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.dangerOf(context),
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              alignment: Alignment.center,
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Scaffold(
+      backgroundColor: AppColors.surfaceOf(context),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    tooltip: 'Kembali ke halaman masuk',
-                    onPressed: _sending
-                        ? null
-                        : () => context.go(AppRoutes.login),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
+                // Top bar minimal
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          onPressed: _sending
+                              ? null
+                              : () => context.go(AppRoutes.login),
+                          icon: Icon(
+                            Icons.chevron_left_rounded,
+                            color: textPrimary,
+                            size: 26,
+                          ),
+                          tooltip: 'Kembali',
+                        ),
+                      ),
+                      Text(
+                        'Pemulihan Sandi',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const BrandLogo(size: 40),
+
+                Expanded(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
+                    child: _sent ? _buildSent(context) : _buildForm(context),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 20),
-            if (_sent) _buildSent(context) else _buildForm(context),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildForm(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final primary = AppColors.primaryOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Lupa kata sandi?',
-          style: textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const BrandLogo(size: 36),
+          const SizedBox(height: 24),
+          Text(
+            'Lupa kata sandi?',
+            style: TextStyle(
+              fontSize: 24,
+              height: 1.25,
+              fontWeight: FontWeight.w700,
+              color: textPrimary,
+              letterSpacing: -0.4,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Masukkan email toko Anda. Kami akan mengirim tautan untuk '
-          'membuat kata sandi baru.',
-          style: textTheme.bodyLarge?.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.4,
+          const SizedBox(height: 6),
+          Text(
+            'Masukkan email toko Anda. Kami akan mengirimkan tautan untuk membuat kata sandi baru.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              color: textMuted,
+            ),
           ),
-        ),
-        const SizedBox(height: 32),
-        AuthTextField(
-          label: 'Email Toko',
-          hint: 'nama@tokoberkah.com',
-          controller: _emailController,
-          prefixIcon: Icons.mail_outline_rounded,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.email],
-          inputFormatters: [
-            FilteringTextInputFormatter.deny(RegExp(r'\s')),
-          ],
-          validator: Validators.email,
-          onFieldSubmitted: (_) => _submit(),
-          enabled: !_sending,
-          helper: 'Tautan dikirim ke email yang terdaftar pada akun Anda.',
-        ),
-        const SizedBox(height: 28),
-        PrimaryButton(
-          label: 'Kirim tautan reset',
-          isLoading: _sending,
-          onPressed: _submit,
-        ),
-        const SizedBox(height: 20),
-        Center(
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Ingat kata sandi? ',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
+          const SizedBox(height: 28),
+          AuthTextField(
+            label: 'Email Toko',
+            hint: 'nama@tokoberkah.com',
+            controller: _emailController,
+            prefixIcon: Icons.mail_outline_rounded,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.email],
+            inputFormatters: [
+              FilteringTextInputFormatter.deny(RegExp(r'\s')),
+            ],
+            validator: Validators.email,
+            onFieldSubmitted: (_) => _submit(),
+            enabled: !_sending,
+            compact: true,
+          ),
+          const SizedBox(height: 24),
+          PrimaryButton(
+            label: 'Kirim tautan reset',
+            isLoading: _sending,
+            onPressed: _submit,
+            height: 48,
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Ingat kata sandi? ',
+                  style: TextStyle(fontSize: 13, color: textMuted),
                 ),
-              ),
-              GestureDetector(
-                onTap: _sending
-                    ? null
-                    : () => context.go(AppRoutes.login),
-                child: Text(
-                  'Masuk',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
+                GestureDetector(
+                  onTap: _sending ? null : () => context.go(AppRoutes.login),
+                  child: Text(
+                    'Masuk',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: primary,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-        const InfoNote(
-          icon: Icons.shield_outlined,
-          text: 'Demi keamanan, kami tidak menampilkan apakah email terdaftar.',
-        ),
-      ],
+          const SizedBox(height: 24),
+          const InfoNote(
+            icon: Icons.shield_outlined,
+            text:
+                'Demi keamanan, kami tidak menampilkan apakah email terdaftar.',
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSent(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final primary = AppColors.primaryOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textMuted = AppColors.textSecondaryOf(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 64,
-          height: 64,
+          width: 52,
+          height: 52,
           decoration: BoxDecoration(
-            color: AppColors.chipFill,
-            borderRadius: BorderRadius.circular(20),
+            color: primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.mark_email_read_outlined,
-            color: AppColors.primary,
-            size: 32,
+            color: primary,
+            size: 26,
           ),
         ),
         const SizedBox(height: 20),
         Text(
           'Cek email Anda',
-          style: textTheme.headlineMedium?.copyWith(
+          style: TextStyle(
+            fontSize: 24,
+            height: 1.25,
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
+            color: textPrimary,
+            letterSpacing: -0.4,
           ),
         ),
         const SizedBox(height: 8),
@@ -214,20 +259,23 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           'Jika $_sentTo terdaftar, kami sudah mengirim tautan untuk membuat '
           'kata sandi baru. Buka tautan tersebut, lalu masuk dengan kata '
           'sandi yang baru.',
-          style: textTheme.bodyLarge?.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.4,
+          style: TextStyle(
+            fontSize: 13.5,
+            color: textMuted,
+            height: 1.5,
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 28),
         PrimaryButton(
           label: 'Kembali ke Masuk',
           onPressed: () => context.go(AppRoutes.login),
+          height: 48,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         const InfoNote(
           icon: Icons.schedule_rounded,
-          text: 'Tidak menerima email? Tunggu beberapa saat sebelum mencoba lagi.',
+          text:
+              'Tidak menerima email? Periksa folder spam atau tunggu beberapa saat.',
         ),
       ],
     );

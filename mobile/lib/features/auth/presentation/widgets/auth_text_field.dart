@@ -71,15 +71,19 @@ class _AuthTextFieldState extends State<AuthTextField> {
     if (widget.isPassword) {
       suffix = IconButton(
         tooltip: _obscure ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        visualDensity: VisualDensity.compact,
         icon: Icon(
           _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
           color: AppColors.textSecondaryOf(context),
+          size: widget.compact ? 19 : 22,
         ),
         onPressed: () => setState(() => _obscure = !_obscure),
       );
     } else if (widget.suffixIcon != null) {
       suffix = Icon(widget.suffixIcon,
-          color: AppColors.textHintOf(context), size: 22);
+          color: AppColors.textHintOf(context), size: 20);
     }
 
     return Column(
@@ -124,23 +128,23 @@ class _AuthTextFieldState extends State<AuthTextField> {
             ),
             isDense: widget.compact,
             filled: true,
-            fillColor: AppColors.surfaceOf(context),
+            fillColor: AppColors.surfaceSecondaryOf(context),
             contentPadding: EdgeInsets.symmetric(
               horizontal: 14,
-              vertical: widget.compact ? 10 : 14,
+              vertical: widget.compact ? 13 : 14,
             ),
             prefixIcon: widget.prefixIcon == null
                 ? null
                 : Icon(widget.prefixIcon,
                     color: AppColors.textSecondaryOf(context),
-                    size: widget.compact ? 18 : 24),
+                    size: widget.compact ? 19 : 22),
             prefixIconConstraints: widget.compact
-                ? const BoxConstraints(minWidth: 38, minHeight: 40)
-                : null,
+                ? const BoxConstraints(minWidth: 42, minHeight: 44)
+                : const BoxConstraints(minWidth: 44, minHeight: 48),
             suffixIcon: suffix,
             suffixIconConstraints: widget.compact
-                ? const BoxConstraints(minWidth: 36, minHeight: 40)
-                : null,
+                ? const BoxConstraints(minWidth: 42, minHeight: 44)
+                : const BoxConstraints(minWidth: 44, minHeight: 48),
             border: _border(AppColors.fieldBorder),
             enabledBorder: _border(AppColors.fieldBorder),
             disabledBorder: _border(AppColors.fieldBorder),

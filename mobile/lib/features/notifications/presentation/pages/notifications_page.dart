@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../features/products/data/repositories/product_repository.dart';
-import '../../../../presentasion/widgets/app_shell.dart';
 import '../../../../presentasion/widgets/stock_in_sheet.dart';
 import '../../data/models/notification_item.dart';
 import '../../data/repositories/notification_repository.dart';
@@ -156,44 +155,57 @@ class _NotificationsPageState extends State<NotificationsPage> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        backgroundColor: AppColors.surfaceOf(ctx),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: color, size: 30),
+                child: Icon(icon, color: color, size: 26),
               ),
               const SizedBox(height: 14),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimaryOf(ctx),
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(context), height: 1.45),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondaryOf(ctx),
+                  height: 1.45,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
+                height: 44,
                 child: FilledButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: FilledButton.styleFrom(
                     backgroundColor: color,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6)),
                   ),
-                  child: const Text('Oke'),
+                  child: const Text('Oke',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ),
             ],
@@ -210,36 +222,43 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
-      bottomNavigationBar: const AppBottomNav(current: 4),
       appBar: AppBar(
         backgroundColor: surface,
         foregroundColor: textColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                'assets/images/logo.png',
-                width: 26,
-                height: 26,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text('Notifikasi'),
-          ],
+        titleSpacing: 4,
+        title: Text(
+          'Notifikasi',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppColors.borderOf(context)),
         ),
         actions: [
           TextButton(
             onPressed: _markingAll ? null : _markAllRead,
             child: _markingAll
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Tandai semua'),
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    'Tandai semua',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryOf(context),
+                    ),
+                  ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
@@ -328,17 +347,27 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = AppColors.primaryOf(context);
+    final surface = AppColors.surfaceOf(context);
+    final border = AppColors.borderOf(context);
     return Material(
-      color: selected ? primary : AppColors.chipOf(context),
-      borderRadius: BorderRadius.circular(999),
+      color: selected ? primary : surface,
+      borderRadius: BorderRadius.circular(6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(6),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: selected ? primary : border),
+          ),
           child: Text(
             label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : AppColors.textSecondaryOf(context)),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : AppColors.textSecondaryOf(context),
+            ),
           ),
         ),
       ),
@@ -354,10 +383,12 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = AppColors.surfaceOf(context);
     final border = AppColors.borderOf(context);
     final textColor = AppColors.textPrimaryOf(context);
     final muted = AppColors.textSecondaryOf(context);
+    final primary = AppColors.primaryOf(context);
     final stock = item.currentStock;
     final min = item.reorderThreshold;
     final hasStockInfo = stock != null && item.productId != null;
@@ -367,129 +398,160 @@ class _NotificationCard extends StatelessWidget {
     final liveStatus = !hasStockInfo
         ? null
         : (stock <= 0
-            ? (label: 'Stok Habis', fg: AppColors.dangerOf(context), bg: AppColors.dangerBgOf(context), icon: Icons.error_outline_rounded, status: 'Stok habis')
+            ? (label: 'Stok Habis', fg: AppColors.dangerOf(context), bg: AppColors.dangerBgOf(context), icon: Icons.error_outline_rounded)
             : (min != null && stock <= min
-                ? (label: 'Stok Menipis', fg: AppColors.warningOf(context), bg: AppColors.warningBgOf(context), icon: Icons.trending_down_rounded, status: 'Stok menipis ($stock ${item.productUnit ?? 'pcs'})')
-                : (label: 'Stok Aman', fg: AppColors.successOf(context), bg: AppColors.successBgOf(context), icon: Icons.check_circle_rounded, status: 'Stok aman ($stock ${item.productUnit ?? 'pcs'})')));
+                ? (label: 'Stok Menipis', fg: AppColors.warningOf(context), bg: AppColors.warningBgOf(context), icon: Icons.trending_down_rounded)
+                : (label: 'Stok Aman', fg: AppColors.successOf(context), bg: AppColors.successBgOf(context), icon: Icons.check_circle_rounded)));
 
     final style = liveStatus != null
         ? (icon: liveStatus.icon, fg: liveStatus.fg, bg: liveStatus.bg)
         : _styleFor(item.type, context);
     final badgeLabel = liveStatus?.label ?? item.typeLabel;
-    final statusText = liveStatus?.status;
-    final statusColor = liveStatus?.fg ?? muted;
 
-    // Untuk notifikasi berbasis stok (OUT_OF_STOCK / LOW_STOCK), judul & pesan
-    // ikut stok terkini agar teks "sudah habis" tidak muncul saat stok menipis.
-    final name = item.productName ?? 'Produk';
+    final name = item.productName?.trim();
     final unit = item.productUnit ?? 'pcs';
     final isStockStateType = item.type == NotificationType.outOfStock ||
         item.type == NotificationType.lowStock;
-    var displayTitle = item.title;
+
+    // Hindari duplikasi status: tampilkan nama produk sebagai judul utama,
+    // 1 badge status di atasnya, dan 1 baris keterangan stok ringkas.
+    final displayTitle = (name != null && name.isNotEmpty) ? name : item.title;
     var displayMessage = item.message;
     if (liveStatus != null && isStockStateType && stock != null) {
-      displayTitle = liveStatus.label;
       if (stock <= 0) {
-        displayMessage = '$name sudah habis. Segera lakukan restock.';
+        displayMessage = min != null
+            ? 'Stok habis (batas minimum $min $unit). Segera lakukan restock.'
+            : 'Stok habis. Segera lakukan restock.';
       } else if (min != null && stock <= min) {
         displayMessage =
-            '$name tinggal $stock $unit (batas minimum $min $unit). Segera lakukan restock.';
+            'Sisa $stock $unit dari batas minimum $min $unit. Segera restock.';
       } else {
         displayMessage =
-            '$name sekarang $stock $unit, di atas batas minimum ${min ?? 0} $unit.';
+            'Stok saat ini $stock $unit (di atas batas minimum ${min ?? 0} $unit).';
       }
     }
 
     return Container(
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: item.isUnread ? style.fg.withValues(alpha: 0.45) : border, width: item.isUnread ? 1.4 : 1),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: item.isUnread ? style.fg.withValues(alpha: 0.4) : border,
+        ),
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0A0F172A),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+          child: IntrinsicHeight(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: style.bg, borderRadius: BorderRadius.circular(10)),
-                  alignment: Alignment.center,
-                  child: Icon(style.icon, size: 20, color: style.fg),
-                ),
-                const SizedBox(width: 12),
+                Container(width: 3.5, color: style.fg),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              displayTitle,
-                              style: TextStyle(fontSize: 14, fontWeight: item.isUnread ? FontWeight.w700 : FontWeight.w600, color: textColor),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: style.bg,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: style.fg,
+                                ),
+                              ),
                             ),
-                          ),
-                          if (item.isUnread)
-                            Container(width: 8, height: 8, margin: const EdgeInsets.only(top: 4, left: 8), decoration: BoxDecoration(color: style.fg, shape: BoxShape.circle)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(displayMessage, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: muted, height: 1.4)),
-                      if (statusText != null) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                          decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(8)),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.inventory_2_outlined, size: 14, color: statusColor),
+                            if (item.isUnread) ...[
                               const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(statusText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: statusColor)),
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: style.fg,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ],
+                            const Spacer(),
+                            Text(
+                              _timeAgo(item.sentAt),
+                              style: TextStyle(fontSize: 11, color: muted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: textColor,
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: style.bg, borderRadius: BorderRadius.circular(999)),
-                            child: Text(badgeLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: style.fg)),
+                        const SizedBox(height: 3),
+                        Text(
+                          displayMessage,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: muted,
+                            height: 1.4,
                           ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(_timeAgo(item.sentAt), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: muted)),
-                          ),
-                          const Spacer(),
-                          if (item.canRestock)
-                            FilledButton.tonalIcon(
+                        ),
+                        if (item.canRestock) ...[
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonalIcon(
                               onPressed: onRestock,
                               style: FilledButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                                backgroundColor:
+                                    primary.withValues(alpha: 0.12),
+                                foregroundColor: primary,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 0),
                                 minimumSize: const Size(0, 34),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 visualDensity: VisualDensity.compact,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6)),
                               ),
-                              icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                              label: const Text('Catat Restock', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              icon: const Icon(Icons.add_shopping_cart_rounded,
+                                  size: 15),
+                              label: const Text(
+                                'Catat Restock',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
                             ),
+                          ),
                         ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
