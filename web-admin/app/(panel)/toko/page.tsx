@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Card, Cell, DataTable, PageHeader, Pemberitahuan, Pill, Row } from "@/components/ui";
 import { formatAngka, formatTanggal } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { StoreDataButton } from "./store-data-modal";
 
 type Toko = {
   id: string;
@@ -40,13 +42,13 @@ export default async function TokoPage() {
     <>
       <PageHeader
         title="Toko"
-        subtitle={`${formatAngka(count)} toko terdaftar · hanya lihat, perubahan dilakukan pemilik toko`}
+        subtitle={`${formatAngka(count)} toko terdaftar · kelola data demo & import CSV untuk testing ML user`}
       />
 
       <Pemberitahuan pesan={error ? [`Data toko gagal dimuat: ${error.message}`] : []} />
 
       <Card title="Daftar toko" subtitle="Menampilkan hingga 100 toko, urut terbaru">
-        <DataTable kolom={["Toko", "Pemilik", "Produk", "Ambang alert", "Notifikasi aktif", "Dibuat"]} kosong={rows.length === 0} colSpan={6}>
+        <DataTable kolom={["Toko", "Pemilik", "Produk", "Ambang alert", "Notifikasi aktif", "Dibuat", "Aksi"]} kosong={rows.length === 0} colSpan={7}>
           {rows.map((t) => {
             const p = pemilik(t.profiles);
             const notifAktif = [t.notify_low_stock && "Low stock", t.notify_out_of_stock && "Out of stock", t.notify_weekly_report && "Mingguan"]
@@ -68,6 +70,17 @@ export default async function TokoPage() {
                 <Cell>{t.alert_threshold_days} hari</Cell>
                 <Cell className="text-muted">{notifAktif || "Tidak ada"}</Cell>
                 <Cell className="text-muted">{formatTanggal(t.created_at)}</Cell>
+                <Cell>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/toko/${t.id}`}
+                      className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text transition hover:bg-track"
+                    >
+                      Kelola
+                    </Link>
+                    <StoreDataButton storeId={t.id} storeName={t.store_name} ownerName={p?.name ?? "Pemilik"} />
+                  </div>
+                </Cell>
               </Row>
             );
           })}
