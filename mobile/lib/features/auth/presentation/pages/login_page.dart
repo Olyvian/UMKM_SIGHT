@@ -9,6 +9,7 @@ import '../../../../core/utils/validators.dart';
 import '../bloc/auth_bloc.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/google_sign_in_button.dart';
 import '../widgets/primary_button.dart';
 
 class LoginPage extends StatefulWidget {
@@ -189,7 +190,20 @@ class _LoginPageState extends State<LoginPage> {
                               onPressed: _submit,
                               height: 48,
                             ),
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 16),
+                            const AuthOrDivider(),
+                            const SizedBox(height: 16),
+                            GoogleSignInButton(
+                              label: 'Masuk dengan Google',
+                              disabled: isSubmitting,
+                              onPressed: () {
+                                FocusScope.of(context).unfocus();
+                                context
+                                    .read<AuthBloc>()
+                                    .add(const AuthGoogleSignInRequested());
+                              },
+                            ),
+                            const SizedBox(height: 24),
                             Center(
                               child: Wrap(
                                 crossAxisAlignment: WrapCrossAlignment.center,
