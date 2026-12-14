@@ -10,6 +10,8 @@
 abstract final class SupabaseConfig {
   static const url = String.fromEnvironment('SUPABASE_URL');
   static const anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const googleWebClientId =
+      String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
   static bool get isConfigured => url.isNotEmpty && anonKey.isNotEmpty;
 }
