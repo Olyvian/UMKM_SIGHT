@@ -1,8 +1,14 @@
 import 'dart:io' show SocketException;
 
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
+import '../../../../core/config/supabase_config.dart';
+import '../../../../core/services/push_notification_service.dart';
 import '../../../../core/storage/session_storage.dart';
 import '../models/store_model.dart';
 import '../models/user_model.dart';
@@ -14,6 +20,11 @@ class AuthFailure implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Pengguna membatalkan dialog pemilihan akun (mis. Google Sign-In).
+class AuthCancelled implements Exception {
+  const AuthCancelled();
 }
 
 /// Pendaftaran berhasil, tetapi Supabase mewajibkan verifikasi email dulu
@@ -110,9 +121,79 @@ class AuthRepository {
       if (authUser == null) {
         throw const AuthFailure('Email atau kata sandi salah.');
       }
+      await saveFcmToken();
       return await _resolveUser(authUser);
     } catch (e) {
       throw _failure(e, fallback: 'Masuk gagal. Coba lagi.');
+    }
+  }
+
+  Future<UserModel> signInWithGoogle() async {
+    // Di Web (Chrome), gunakan alur OAuth Supabase langsung (redirect browser).
+    if (kIsWeb) {
+      try {
+        await _auth.signInWithOAuth(sb.OAuthProvider.google);
+        // Browser akan redirect ke Google lalu kembali ke aplikasi;
+        // jangan tampilkan error sambil menunggu redirect.
+        throw const AuthCancelled();
+      } on AuthCancelled {
+        rethrow;
+      } catch (e) {
+        throw _failure(e, fallback: 'Masuk dengan Google (Web) gagal: $e');
+      }
+    }
+
+    const webClientId = SupabaseConfig.googleWebClientId;
+    if (webClientId.isEmpty) {
+      throw const AuthFailure(
+        'Google Sign-In belum dikonfigurasi (GOOGLE_WEB_CLIENT_ID kosong).',
+      );
+    }
+
+    try {
+      final googleSignIn = GoogleSignIn(serverClientId: webClientId);
+      final googleUser = await googleSignIn.signIn();
+      if (googleUser == null) {
+        throw const AuthCancelled();
+      }
+      final googleAuth = await googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      final accessToken = googleAuth.accessToken;
+      if (idToken == null) {
+        throw const AuthFailure(
+          'Token Google tidak ditemukan. Pastikan Web Client ID & SHA-1 sudah sesuai.',
+        );
+      }
+
+      final res = await _auth.signInWithIdToken(
+        provider: sb.OAuthProvider.google,
+        idToken: idToken,
+        accessToken: accessToken,
+      );
+      final authUser = res.user ?? res.session?.user;
+      if (authUser == null) {
+        throw const AuthFailure('Masuk dengan Google gagal. Coba lagi.');
+      }
+
+      await saveFcmToken();
+      return await _resolveUser(authUser);
+    } on AuthCancelled {
+      rethrow;
+    } on PlatformException catch (e) {
+      final detail = e.message ?? e.code;
+      if (detail.contains('10:')) {
+        throw const AuthFailure(
+          'Konfigurasi Google Android belum cocok (Error 10: cek SHA-1 & Package Name).',
+        );
+      }
+      if (detail.contains('12500:')) {
+        throw const AuthFailure(
+          'Login Google ditolak (Error 12500: cek OAuth Consent Screen / Test Users).',
+        );
+      }
+      throw AuthFailure('Masuk dengan Google gagal ($detail).');
+    } catch (e) {
+      throw _failure(e, fallback: 'Masuk dengan Google gagal: $e');
     }
   }
 
@@ -143,6 +224,7 @@ class AuthRepository {
       if (res.session == null) {
         throw const AuthEmailVerificationRequired();
       }
+      await saveFcmToken();
       return await _resolveUser(authUser);
     } catch (e) {
       throw _failure(e, fallback: 'Pendaftaran gagal. Coba lagi.');
@@ -393,6 +475,12 @@ class AuthRepository {
 
   Future<void> logout() async {
     try {
+      await PushNotificationService.instance.removeFcmToken();
+    } catch (_) {}
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+    try {
       await _auth.signOut();
     } catch (_) {
       // Server tidak terjangkau: tetap hapus sesi di perangkat ini.
@@ -401,6 +489,24 @@ class AuthRepository {
       } catch (_) {}
     }
     await _storage.clear();
+  }
+
+  /// Simpan FCM token ke tabel `device_tokens` setelah login/registrasi.
+  Future<void> saveFcmToken() async {
+    final authUser = _auth.currentUser;
+    if (authUser == null) return;
+
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) return;
+
+      await _client.from('device_tokens').upsert(
+        {'fcm_token': token, 'platform': 'android'},
+        onConflict: 'fcm_token',
+      );
+    } catch (_) {
+      // Gagal simpan token: tidak blokir alur login.
+    }
   }
 
   /// Mengirim tautan reset kata sandi ke [email].

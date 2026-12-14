@@ -76,13 +76,102 @@ class ProductRepository {
 
   Future<List<CategoryOption>> fetchCategories() async {
     try {
-      final rows =
-          await _client.from('categories').select('id, name').order('name');
+      final rows = await _client
+          .from('categories')
+          .select('id, name, description')
+          .order('name');
       return rows.map(CategoryOption.fromJson).toList();
     } on PostgrestException catch (error) {
       throw _failure(error, 'Gagal memuat kategori produk.');
     } on FormatException catch (error) {
       throw ProductFailure('Data kategori tidak sesuai: ${error.message}');
+    }
+  }
+
+  Future<CategoryOption> createCategory({
+    required String name,
+    String? description,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw const ProductFailure('Nama kategori wajib diisi.');
+    }
+    final trimmedDesc = description?.trim();
+
+    try {
+      final row = await _client
+          .from('categories')
+          .insert({
+            'name': trimmedName,
+            'description':
+                trimmedDesc == null || trimmedDesc.isEmpty ? null : trimmedDesc,
+          })
+          .select('id, name, description')
+          .single();
+      return CategoryOption.fromJson(row);
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        throw const ProductFailure(
+          'Nama kategori sudah digunakan. Gunakan nama yang berbeda.',
+        );
+      }
+      throw _failure(error, 'Gagal menambahkan kategori.');
+    }
+  }
+
+  Future<CategoryOption> updateCategory({
+    required String id,
+    required String name,
+    String? description,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw const ProductFailure('Nama kategori wajib diisi.');
+    }
+    final trimmedDesc = description?.trim();
+
+    try {
+      final row = await _client
+          .from('categories')
+          .update({
+            'name': trimmedName,
+            'description':
+                trimmedDesc == null || trimmedDesc.isEmpty ? null : trimmedDesc,
+          })
+          .eq('id', id)
+          .select('id, name, description')
+          .maybeSingle();
+      if (row == null) {
+        throw const ProductFailure(
+          'Kategori tidak ditemukan atau tidak dapat diakses.',
+        );
+      }
+      return CategoryOption.fromJson(row);
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        throw const ProductFailure(
+          'Nama kategori sudah digunakan. Gunakan nama yang berbeda.',
+        );
+      }
+      throw _failure(error, 'Gagal memperbarui kategori.');
+    }
+  }
+
+  Future<void> deleteCategory(String id) async {
+    try {
+      final row = await _client
+          .from('categories')
+          .delete()
+          .eq('id', id)
+          .select('id')
+          .maybeSingle();
+      if (row == null) {
+        throw const ProductFailure(
+          'Kategori tidak ditemukan atau tidak dapat diakses.',
+        );
+      }
+    } on PostgrestException catch (error) {
+      throw _failure(error, 'Gagal menghapus kategori.');
     }
   }
 
@@ -152,18 +241,27 @@ class ProductRepository {
     required double unitPrice,
     required int reorderThreshold,
     required bool isMonitored,
+    String? categoryName,
   }) async {
     try {
+      final payload = <String, dynamic>{
+        'stock_code': stockCode,
+        'name': name,
+        'unit': unit,
+        'unit_price': unitPrice,
+        'reorder_threshold': reorderThreshold,
+        'is_monitored': isMonitored,
+      };
+      if (categoryName != null) {
+        final trimmedCategory = categoryName.trim();
+        payload['category_id'] = trimmedCategory.isEmpty
+            ? null
+            : await _findOrCreateCategory(trimmedCategory);
+      }
+
       final row = await _client
           .from('products')
-          .update({
-            'stock_code': stockCode,
-            'name': name,
-            'unit': unit,
-            'unit_price': unitPrice,
-            'reorder_threshold': reorderThreshold,
-            'is_monitored': isMonitored,
-          })
+          .update(payload)
           .eq('id', id)
           .select('id')
           .maybeSingle();

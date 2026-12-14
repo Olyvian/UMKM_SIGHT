@@ -22,6 +22,10 @@ final class AuthLoginRequested extends AuthEvent {
   List<Object?> get props => [email, password];
 }
 
+final class AuthGoogleSignInRequested extends AuthEvent {
+  const AuthGoogleSignInRequested();
+}
+
 final class AuthRegisterRequested extends AuthEvent {
   const AuthRegisterRequested({
     required this.name,

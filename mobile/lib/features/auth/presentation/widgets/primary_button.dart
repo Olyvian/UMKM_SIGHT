@@ -8,8 +8,8 @@ class PrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.isLoading = false,
-    this.showArrow = true,
-    this.height = 56,
+    this.showArrow = false,
+    this.height = 46,
   });
 
   final String label;
@@ -20,27 +20,29 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
     return SizedBox(
       width: double.infinity,
       height: height,
       child: FilledButton(
         onPressed: isLoading ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          disabledBackgroundColor: AppColors.primary.withAlpha(160),
+          backgroundColor: primary,
+          disabledBackgroundColor: primary.withValues(alpha: 0.6),
           foregroundColor: Colors.white,
           disabledForegroundColor: Colors.white,
+          elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         child: isLoading
             ? const SizedBox(
-                width: 22,
-                height: 22,
+                width: 20,
+                height: 20,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
+                  strokeWidth: 2.2,
                   color: Colors.white,
                 ),
               )
@@ -50,7 +52,7 @@ class PrimaryButton extends StatelessWidget {
                     children: [
                       Text(label),
                       const SizedBox(width: 8),
-                      const Icon(Icons.arrow_forward_rounded, size: 20),
+                      const Icon(Icons.arrow_forward_rounded, size: 18),
                     ],
                   )
                 : Text(label),

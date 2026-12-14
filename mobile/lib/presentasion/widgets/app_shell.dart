@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/widgets/brand_logo.dart';
 import '../../features/auth/presentation/widgets/profile_avatar.dart';
 import '../../features/notifications/data/repositories/notification_repository.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
@@ -41,12 +42,22 @@ class SoftCard extends StatelessWidget {
     final r = BorderRadius.circular(radius);
     final surfaceColor = backgroundColor ?? AppColors.surfaceOf(context);
     final borderColor = this.borderColor ?? AppColors.borderOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: r,
         border: Border.all(color: borderColor, width: 1),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.035),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -61,7 +72,8 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-/// Bar atas sesuai komponen `C / TopBar` di Figma.
+/// Bar atas sesuai komponen `C / TopBar` di Figma:
+/// Kotak logo toko, label "TOKO UMKM", nama toko, lonceng, dan avatar inisial.
 class AppTopBar extends StatefulWidget {
   const AppTopBar({super.key});
 
@@ -116,19 +128,13 @@ class _AppTopBarState extends State<AppTopBar> {
   Widget build(BuildContext context) {
     final unreadCount = _repository?.unreadCountNotifier.value ?? 0;
     final user = context.select((AuthBloc bloc) => bloc.state.user);
-    final storeName = user?.store?.storeName;
-    final title = (storeName == null || storeName.trim().isEmpty)
-        ? 'Toko Saya'
-        : storeName;
     final surfaceColor = AppColors.surfaceOf(context);
-    final secondaryBg = AppColors.surfaceSecondaryOf(context);
-    final textColor = AppColors.textPrimaryOf(context);
     final mutedColor = AppColors.textSecondaryOf(context);
     final borderColor = AppColors.borderOf(context);
     final primaryColor = AppColors.primaryOf(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: surfaceColor,
         border: Border(bottom: BorderSide(color: borderColor, width: 1)),
@@ -137,67 +143,15 @@ class _AppTopBarState extends State<AppTopBar> {
         bottom: false,
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                'assets/images/logo.png',
-                width: 36,
-                height: 36,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: secondaryBg,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.storefront_rounded,
-                    color: primaryColor,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'TOKO UMKM',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.8,
-                      color: mutedColor,
-                      height: 1.4,
-                    ),
-                  ),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: textColor,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const BrandLogo(size: 32),
+            const Spacer(),
             Stack(
               clipBehavior: Clip.none,
               children: [
                 IconButton(
                   icon: Icon(
                     Icons.notifications_none_rounded,
-                    color: mutedColor,
+                    color: unreadCount > 0 ? primaryColor : mutedColor,
                     size: 20,
                   ),
                   onPressed: _openNotifications,
@@ -312,7 +266,7 @@ class AppBottomNav extends StatelessWidget {
         top: false,
         child: NavigationBar(
           height: 64,
-          selectedIndex: currentIndex,
+          selectedIndex: currentIndex.clamp(0, 3),
           onDestinationSelected: (i) => _onItemTapped(context, i),
           backgroundColor: Colors.transparent,
           elevation: 0,

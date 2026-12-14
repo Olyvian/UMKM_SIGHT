@@ -14,6 +14,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         super(const AuthState()) {
     on<AuthSessionChecked>(_onSessionChecked);
     on<AuthLoginRequested>(_onLoginRequested);
+    on<AuthGoogleSignInRequested>(_onGoogleSignInRequested);
     on<AuthRegisterRequested>(_onRegisterRequested);
     on<AuthProfileNameUpdateRequested>(_onProfileNameUpdateRequested);
     on<AuthEmailUpdateRequested>(_onEmailUpdateRequested);
@@ -54,6 +55,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         password: event.password,
       );
       emit(AuthState(status: AuthStatus.authenticated, user: user));
+    } on AuthFailure catch (e) {
+      emit(AuthState(
+          status: AuthStatus.unauthenticated, errorMessage: e.message));
+    } catch (_) {
+      emit(
+        const AuthState(
+          status: AuthStatus.unauthenticated,
+          errorMessage: _unexpectedError,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onGoogleSignInRequested(
+    AuthGoogleSignInRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(state.copyWith(isSubmitting: true));
+    try {
+      final user = await _authRepository.signInWithGoogle();
+      emit(AuthState(status: AuthStatus.authenticated, user: user));
+    } on AuthCancelled {
+      emit(const AuthState(status: AuthStatus.unauthenticated));
     } on AuthFailure catch (e) {
       emit(AuthState(
           status: AuthStatus.unauthenticated, errorMessage: e.message));

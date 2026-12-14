@@ -19,14 +19,21 @@ dependencies:
 
   # Backend (PostgreSQL + Auth) & penyimpanan lokal
   supabase_flutter: ^2.18.3
+  google_sign_in: ^6.2.2
   http: ^1.2.2
   shared_preferences: ^2.3.2
   # Tautan reset kata sandi dari email (sudah ikut supabase_flutter)
   app_links: ^7.2.2
 
+  # Firebase Cloud Messaging (push notification otomatis)
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.1
+  flutter_local_notifications: ^18.0.1
+
   # UI
   google_fonts: ^6.2.1
   image_picker: ^1.1.2
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_test:
@@ -36,4 +43,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/Ilustrasi_toko_digital.png
+    - assets/images/logo.png
+    - assets/images/motion_logo.mp4
+    - assets/images/kelola_stok.png
+    - assets/images/prediksi_stok.png
+    - assets/images/pantau_performa.png
