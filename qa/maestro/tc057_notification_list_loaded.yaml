@@ -1,0 +1,12 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "Semua"
+    timeout: 10000
+- assertVisible: "(?s).*Baru saja\\nQA Maestro Kopi.*"
+- scrollUntilVisible:
+    element: "(?s).*Gula Pasir 1 kg.*"
+    direction: DOWN
+- assertVisible: "(?s).*Gula Pasir 1 kg.*"

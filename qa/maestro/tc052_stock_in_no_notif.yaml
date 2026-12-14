@@ -1,0 +1,32 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- tapOn: "Stok Masuk"
+- extendedWaitUntil:
+    visible: "Catat Stok Masuk"
+    timeout: 10000
+- tapOn:
+    below: "Produk"
+    index: 0
+- extendedWaitUntil:
+    visible: "Cari nama produk..."
+    timeout: 5000
+- tapOn: "Cari nama produk..."
+- inputText: "QA Maestro Kopi"
+- tapOn:
+    text: "(?s).*QA Maestro Kopi\\n.*Stok saat ini:.*"
+- extendedWaitUntil:
+    visible: "Catat Stok Masuk"
+    timeout: 5000
+- tapOn:
+    below: "Jumlah masuk"
+    index: 0
+- eraseText: 2
+- inputText: "5"
+- hideKeyboard
+- tapOn: "Simpan"
+- extendedWaitUntil:
+    visible: ".*tersimpan.*"
+    timeout: 10000
+- runFlow: subflows/open_notifications.yaml
+- assertNotVisible: "(?s).*QA Maestro Kopi.*"

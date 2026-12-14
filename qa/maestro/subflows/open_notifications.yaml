@@ -1,0 +1,18 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- extendedWaitUntil:
+    visible: "Lihat notifikasi|Notifikasi"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Lihat notifikasi"
+    commands:
+      - tapOn: "Lihat notifikasi"
+- runFlow:
+    when:
+      notVisible: "Semua"
+    commands:
+      - tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "Semua"
+    timeout: 10000

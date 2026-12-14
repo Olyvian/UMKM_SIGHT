@@ -1,0 +1,31 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- tapOn: "Catat Penjualan"
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 10000
+- tapOn:
+    below: "Produk"
+    index: 0
+- extendedWaitUntil:
+    visible: "Cari nama produk..."
+    timeout: 5000
+- tapOn: "Cari nama produk..."
+- inputText: "${PRODUCT_NAME}"
+- tapOn:
+    text: "(?s).*${PRODUCT_NAME}\\n.*Stok tersedia:.*"
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 5000
+- runFlow:
+    when:
+      true: ${QTY == '2'}
+    commands:
+      - tapOn: "Tambah jumlah"
+- runFlow:
+    when:
+      true: ${QTY == '3'}
+    commands:
+      - tapOn: "Tambah jumlah"
+      - tapOn: "Tambah jumlah"
+- tapOn: "Simpan & Catat Penjualan"

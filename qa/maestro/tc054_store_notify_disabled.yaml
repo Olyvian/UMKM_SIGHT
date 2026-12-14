@@ -1,0 +1,32 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- tapOn: "MC"
+- extendedWaitUntil:
+    visible: "Preferensi Notifikasi"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "3 hari"
+    direction: DOWN
+- tapOn:
+    point: "945,440"
+- extendedWaitUntil:
+    notVisible: "3 hari"
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible: "Catat Penjualan"
+    timeout: 10000
+- runFlow:
+    file: subflows/sell_product.yaml
+    env:
+      PRODUCT_NAME: "QA Maestro Kopi"
+      QTY: "2"
+- extendedWaitUntil:
+    visible: ".*tersimpan.*"
+    timeout: 10000
+- runFlow: subflows/open_notifications.yaml
+- tapOn: "Belum dibaca"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: "(?s).*QA Maestro Kopi.*"

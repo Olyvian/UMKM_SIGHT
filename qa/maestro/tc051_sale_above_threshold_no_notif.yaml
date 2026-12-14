@@ -1,0 +1,13 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- runFlow:
+    file: subflows/sell_product.yaml
+    env:
+      PRODUCT_NAME: "QA Maestro Kopi"
+      QTY: "3"
+- extendedWaitUntil:
+    visible: ".*tersimpan.*"
+    timeout: 10000
+- runFlow: subflows/open_notifications.yaml
+- assertNotVisible: "(?s).*QA Maestro Kopi.*"

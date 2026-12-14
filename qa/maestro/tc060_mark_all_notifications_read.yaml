@@ -1,0 +1,25 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- assertVisible:
+    text: "2"
+    above: "Catat Penjualan"
+- tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "Tandai semua"
+    timeout: 10000
+- tapOn: "Tandai semua"
+- extendedWaitUntil:
+    visible: "Semua notifikasi ditandai sudah dibaca."
+    timeout: 10000
+- tapOn: "Belum dibaca"
+- extendedWaitUntil:
+    visible: "Tidak ada notifikasi baru"
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible: "Catat Penjualan"
+    timeout: 10000
+- assertNotVisible:
+    text: "[1-9][0-9]*"
+    above: "Catat Penjualan"

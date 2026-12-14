@@ -1,0 +1,64 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Lewati|Masuk ke akun Anda|Catat Penjualan"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Lewati"
+    commands:
+      - tapOn: "Lewati"
+- runFlow:
+    when:
+      visible: "Masuk ke akun Anda"
+    commands:
+      - tapOn: "nama@tokoberkah.com"
+      - inputText: "${MAESTRO_EMAIL}"
+      - tapOn:
+          below: "Kata Sandi"
+          index: 0
+      - inputText: "${MAESTRO_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          text: "Masuk"
+          index: 1
+      - extendedWaitUntil:
+          visible: "Catat Penjualan"
+          timeout: 25000
+- tapOn: "Catat Penjualan"
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 10000
+- tapOn:
+    below: "Produk"
+    index: 0
+- extendedWaitUntil:
+    visible: "Cari nama produk..."
+    timeout: 5000
+- tapOn: "Cari nama produk..."
+- inputText: "QA Maestro Kopi"
+- tapOn:
+    text: "(?s).*QA Maestro Kopi\\n.*Stok tersedia:.*"
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 5000
+- tapOn: "Simpan & Catat Penjualan"
+- extendedWaitUntil:
+    visible: "Lihat notifikasi|Notifikasi"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Lihat notifikasi"
+    commands:
+      - tapOn: "Lihat notifikasi"
+- runFlow:
+    when:
+      notVisible: "Semua"
+    commands:
+      - tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "Semua"
+    timeout: 10000
+- assertVisible: "(?s).*QA Maestro Kopi.*"
+- assertVisible: "(?s).*Sisa 5 pcs dari batas minimum 5 pcs.*"

@@ -1,0 +1,37 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "(?s).*QA Maestro Kopi.*"
+    timeout: 10000
+- tapOn:
+    text: "Catat Restock"
+    index: 0
+- extendedWaitUntil:
+    visible: "Catat Stok Masuk"
+    timeout: 5000
+- tapOn:
+    below: "Jumlah masuk"
+    index: 0
+- eraseText: 2
+- inputText: "5"
+- hideKeyboard
+- tapOn: "Simpan"
+- extendedWaitUntil:
+    visible: "(?s).*Stok berhasil diperbarui.*"
+    timeout: 10000
+- assertVisible: "(?s).*sekarang 9 pcs.*"
+- tapOn: "Oke"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: "(?s).*QA Maestro Kopi.*"
+- back
+- extendedWaitUntil:
+    visible: "Catat Penjualan"
+    timeout: 10000
+- tapOn: "(?s)Transaksi\\nTab 3 of 4"
+- extendedWaitUntil:
+    visible: "(?s).*Riwayat keluar masuk persediaan barang.*"
+    timeout: 10000
+- assertVisible: "(?s).*QA Maestro Kopi\\n\\+5\\n.*Stok: 4 .* 9 pcs.*"

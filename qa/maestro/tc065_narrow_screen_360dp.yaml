@@ -1,0 +1,12 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "(?s).*QA Maestro Kopi.*"
+    timeout: 10000
+- assertVisible:
+    text: "Catat Restock"
+    index: 0
+- assertVisible: "(?s).*(Baru saja|menit lalu|jam lalu|hari lalu).*"
+- takeScreenshot: "tc065_narrow_360dp"
