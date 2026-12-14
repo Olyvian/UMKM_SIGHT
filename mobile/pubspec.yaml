@@ -43,7 +43,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/Ilustrasi_toko_digital.png
     - assets/images/logo.png
     - assets/images/motion_logo.mp4
     - assets/images/kelola_stok.png
