@@ -1,8 +1,8 @@
 import { Card, Cell, DataTable, PageHeader, Pemberitahuan, Pill, Row, StatCard } from "@/components/ui";
-import { formatDesimal, formatPersen, formatWaktu } from "@/lib/format";
+import { formatAngka, formatDesimal, formatPersen, formatWaktu } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
-type Model = {
+type ModelMeta = {
   id: string;
   name: string;
   version: string;
@@ -10,66 +10,160 @@ type Model = {
   mape: number | null;
   rmse: number | null;
   mae: number | null;
-  is_active: boolean;
-  trained_at: string | null;
+};
+
+type ForecastRow = {
+  id: string;
+  product_id: string;
+  horizon_days: number;
+  days_until_stockout: number | null;
+  avg_daily_demand: number | null;
+  generated_at: string;
+  products:
+    | { name: string; stock_code: string; unit: string; current_stock: number }
+    | { name: string; stock_code: string; unit: string; current_stock: number }[]
+    | null;
+  stores:
+    | { store_name: string; profiles: { name: string } | { name: string }[] | null }
+    | { store_name: string; profiles: { name: string } | { name: string }[] | null }[]
+    | null;
+  ml_models: ModelMeta | ModelMeta[] | null;
 };
 
 const TARGET_MAPE = 20;
 
+const FIVE_MODELS = [
+  { key: "SARIMA", label: "SARIMA", desc: "Musiman + autokorelasi mingguan" },
+  { key: "SARIMA_TREND", label: "SARIMA-Trend", desc: "Pola musiman dengan tren naik/turun" },
+  { key: "SEASONAL_NAIVE", label: "Seasonal Naive", desc: "Mengikuti hari yang sama minggu lalu" },
+  { key: "MOVING_AVERAGE", label: "Moving Average", desc: "Rata-rata bergerak 7 hari terakhir" },
+  { key: "NAIVE", label: "Naive", desc: "Mengikuti permintaan hari terakhir" },
+] as const;
+
+function firstOf<T>(v: T | T[] | null | undefined): T | null {
+  if (!v) return null;
+  return Array.isArray(v) ? v[0] ?? null : v;
+}
+
+function normalizeModelKey(m: ModelMeta | null): string {
+  const raw = `${m?.algorithm ?? ""} ${m?.name ?? ""}`.toUpperCase();
+  if (raw.includes("TREND")) return "SARIMA_TREND";
+  if (raw.includes("SEASONAL")) return "SEASONAL_NAIVE";
+  if (raw.includes("MOVING")) return "MOVING_AVERAGE";
+  if (raw.includes("NAIVE") || raw.includes("DUMMY")) return "NAIVE";
+  if (raw.includes("SARIMA") || raw.includes("ARIMA")) return "SARIMA";
+  return "SARIMA";
+}
+
+function modelLabel(m: ModelMeta | null): string {
+  if (!m) return "Otomatis";
+  const key = normalizeModelKey(m);
+  return FIVE_MODELS.find((x) => x.key === key)?.label ?? m.algorithm;
+}
+
 export default async function ModelPage() {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("ml_models")
-    .select("id, name, version, algorithm, mape, rmse, mae, is_active, trained_at")
-    .order("created_at", { ascending: false })
-    .limit(20);
+  const { data: forecastData, error } = await supabase
+    .from("forecasts")
+    .select(
+      "id, product_id, horizon_days, days_until_stockout, avg_daily_demand, generated_at, products!inner(name, stock_code, unit, current_stock), stores!inner(store_name, profiles!inner(name)), ml_models(id, name, version, algorithm, mape, rmse, mae)",
+    )
+    .order("generated_at", { ascending: false })
+    .limit(120);
 
-  const models = (data ?? []) as Model[];
-  const aktif = models.find((m) => m.is_active) ?? null;
-  const dilatih = models.filter((m) => m.trained_at !== null);
-  const tren = dilatih.filter((m) => m.mape !== null).slice(0, 5).reverse();
-  const maksMape = Math.max(TARGET_MAPE, ...tren.map((m) => m.mape ?? 0));
+  const rawRows = (forecastData ?? []) as unknown as ForecastRow[];
+
+  // Ambil 1 prediksi terbaru per produk agar ringkasan tidak terhitung ganda.
+  const latestByProduct = new Map<string, ForecastRow>();
+  for (const r of rawRows) {
+    if (!latestByProduct.has(r.product_id)) {
+      latestByProduct.set(r.product_id, r);
+    }
+  }
+  const latestForecasts = Array.from(latestByProduct.values());
+
+  // Hitung ringkasan performa untuk 5 model
+  const modelStats = FIVE_MODELS.map((spec) => {
+    const matched = latestForecasts.filter((f) => normalizeModelKey(firstOf(f.ml_models)) === spec.key);
+    const mapes = matched.map((f) => firstOf(f.ml_models)?.mape).filter((v): v is number => v != null);
+    const rmses = matched.map((f) => firstOf(f.ml_models)?.rmse).filter((v): v is number => v != null);
+    const maes = matched.map((f) => firstOf(f.ml_models)?.mae).filter((v): v is number => v != null);
+    const avg = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+    return {
+      ...spec,
+      count: matched.length,
+      avgMape: avg(mapes),
+      avgRmse: avg(rmses),
+      avgMae: avg(maes),
+    };
+  });
+
+  const allMapes = latestForecasts
+    .map((f) => firstOf(f.ml_models)?.mape)
+    .filter((v): v is number => v != null);
+  const globalAvgMape = allMapes.length > 0 ? allMapes.reduce((a, b) => a + b, 0) / allMapes.length : null;
+  const topModel = [...modelStats].sort((a, b) => b.count - a.count)[0];
 
   return (
     <>
-      <PageHeader title="Model & forecast" subtitle="Pantau performa dan latih ulang model peramalan" />
+      <PageHeader
+        title="Model & forecast"
+        subtitle="Ringkasan performa 5 model ML dan riwayat penggunaan model per produk & toko"
+      />
 
-      <Pemberitahuan pesan={error ? [`Data model gagal dimuat: ${error.message}`] : []} />
+      <Pemberitahuan pesan={error ? [`Data prediksi gagal dimuat: ${error.message}`] : []} />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
-          label="MAPE model aktif"
-          value={formatPersen(aktif?.mape)}
+          label="Produk terprediksi"
+          value={formatAngka(latestForecasts.length)}
+          delta={`${formatAngka(rawRows.length)} total riwayat prediksi`}
+          tone="primary"
+        />
+        <StatCard
+          label="Rata-rata MAPE"
+          value={formatPersen(globalAvgMape)}
           delta={
-            aktif?.mape == null
-              ? "Belum ada model aktif"
-              : aktif.mape <= TARGET_MAPE
+            globalAvgMape == null
+              ? "Belum ada metrik MAPE"
+              : globalAvgMape <= TARGET_MAPE
                 ? `Di bawah target ${TARGET_MAPE}%`
                 : `Di atas target ${TARGET_MAPE}%`
           }
-          tone={aktif?.mape == null ? "muted" : aktif.mape <= TARGET_MAPE ? "success" : "danger"}
+          tone={globalAvgMape == null ? "muted" : globalAvgMape <= TARGET_MAPE ? "success" : "danger"}
         />
-        <StatCard label="RMSE" value={formatDesimal(aktif?.rmse)} delta="Unit per hari" />
-        <StatCard label="MAE" value={formatDesimal(aktif?.mae)} delta="Rata-rata error harian" />
+        <StatCard
+          label="Model terbanyak dipakai"
+          value={topModel && topModel.count > 0 ? topModel.label : "—"}
+          delta={topModel && topModel.count > 0 ? `Dipakai di ${topModel.count} produk` : "Belum ada prediksi"}
+          tone={topModel && topModel.count > 0 ? "success" : "muted"}
+        />
       </div>
 
-      <div className="mt-4 grid grid-cols-[1fr_384px] gap-4">
-        <Card title="Riwayat model" subtitle={`${models.length} versi terakhir`}>
-          <DataTable kolom={["Versi", "Algoritma", "MAPE", "RMSE", "MAE", "Dilatih", "Status"]} kosong={models.length === 0}>
-            {models.map((m) => (
-              <Row key={m.id}>
-                <Cell className="font-semibold">{m.version}</Cell>
-                <Cell>{m.algorithm}</Cell>
-                <Cell>{formatPersen(m.mape)}</Cell>
-                <Cell>{formatDesimal(m.rmse)}</Cell>
-                <Cell>{formatDesimal(m.mae)}</Cell>
-                <Cell className="text-muted">{formatWaktu(m.trained_at)}</Cell>
+      <div className="mt-4 space-y-4">
+        <Card
+          title="Ringkasan performa 5 model"
+          subtitle="Agregasi penggunaan dan rata-rata galat (MAPE, RMSE, MAE) dari seluruh produk aktif"
+        >
+          <DataTable kolom={["Model", "Karakteristik", "Produk", "Rata-rata MAPE", "RMSE", "MAE", "Evaluasi"]}>
+            {modelStats.map((m) => (
+              <Row key={m.key}>
                 <Cell>
-                  {m.is_active ? (
-                    <Pill nada="success">Aktif</Pill>
+                  <Pill nada={m.count > 0 ? "primary" : "muted"}>{m.label}</Pill>
+                </Cell>
+                <Cell className="text-muted">{m.desc}</Cell>
+                <Cell className="font-semibold">{formatAngka(m.count)}</Cell>
+                <Cell>{formatPersen(m.avgMape)}</Cell>
+                <Cell>{formatDesimal(m.avgRmse)}</Cell>
+                <Cell>{formatDesimal(m.avgMae)}</Cell>
+                <Cell>
+                  {m.avgMape == null ? (
+                    <Pill nada="muted">Belum terpakai</Pill>
+                  ) : m.avgMape <= TARGET_MAPE ? (
+                    <Pill nada="success">Layak (≤ {TARGET_MAPE}%)</Pill>
                   ) : (
-                    <Pill nada="muted">Arsip</Pill>
+                    <Pill nada="warn">Perlu tinjau</Pill>
                   )}
                 </Cell>
               </Row>
@@ -77,42 +171,59 @@ export default async function ModelPage() {
           </DataTable>
         </Card>
 
-        <Card title="Tren MAPE" subtitle={`Batas kelayakan ${TARGET_MAPE}%`}>
-          {tren.length === 0 ? (
-            <p className="text-[13px] text-muted">Belum ada model yang sudah dilatih.</p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {tren.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 text-xs">
-                  <span className="w-14 font-medium text-muted">v{m.version}</span>
-                  <div className="h-2.5 flex-1 rounded-full bg-track">
-                    <div
-                      className={`h-2.5 rounded-full ${(m.mape ?? 0) <= TARGET_MAPE ? "bg-primary" : "bg-danger"}`}
-                      style={{ width: `${((m.mape ?? 0) / maksMape) * 100}%` }}
-                    />
-                  </div>
-                  <span className="w-14 text-right font-semibold text-text">{formatPersen(m.mape)}</span>
-                </div>
-              ))}
-              <p className="mt-2 border-t border-border pt-3 text-[11px] text-tertiary">
-                Model baru hanya layak aktif bila MAPE ≤ {TARGET_MAPE}%.
-              </p>
-            </div>
-          )}
-        </Card>
-
-        <Card title="Log pelatihan" subtitle="Aktivitas pelatihan terakhir">
-          <DataTable kolom={["Waktu", "Model", "Keterangan"]} kosong={dilatih.length === 0} colSpan={3}>
-            {dilatih.slice(0, 5).map((m) => (
-              <Row key={m.id}>
-                <Cell className="font-semibold">{formatWaktu(m.trained_at)}</Cell>
-                <Cell className="text-muted">{m.algorithm} v{m.version}</Cell>
-                <Cell>{m.is_active ? "Sedang aktif" : "Disimpan sebagai arsip"}</Cell>
-              </Row>
-            ))}
+        <Card
+          title="Riwayat model per user & produk"
+          subtitle={`Menampilkan ${formatAngka(rawRows.length)} riwayat prediksi terbaru lintas toko`}
+        >
+          <DataTable
+            kolom={["Produk", "Toko / Pemilik", "Model Dipakai", "MAPE", "Permintaan/Hari", "Estimasi Habis", "Dihitung"]}
+            kosong={rawRows.length === 0}
+            colSpan={7}
+          >
+            {rawRows.map((f) => {
+              const p = firstOf(f.products);
+              const s = firstOf(f.stores);
+              const owner = firstOf(s?.profiles);
+              const m = firstOf(f.ml_models);
+              const days = f.days_until_stockout;
+              const badge =
+                days === null
+                  ? { label: `Aman (> ${f.horizon_days} hr)`, nada: "success" as const }
+                  : days <= 0
+                    ? { label: "Habis hari ini", nada: "danger" as const }
+                    : days <= 3
+                      ? { label: `${days} hari lagi`, nada: "danger" as const }
+                      : days <= 7
+                        ? { label: `${days} hari lagi`, nada: "warn" as const }
+                        : { label: `${days} hari lagi`, nada: "success" as const };
+              return (
+                <Row key={f.id}>
+                  <Cell>
+                    <p className="font-semibold">{p?.name ?? "—"}</p>
+                    <p className="text-xs text-muted">
+                      {p?.stock_code ?? ""} · Stok {formatAngka(p?.current_stock ?? 0)} {p?.unit ?? "pcs"}
+                    </p>
+                  </Cell>
+                  <Cell>
+                    <p className="font-medium">{s?.store_name ?? "—"}</p>
+                    <p className="text-xs text-muted">{owner?.name ?? "—"}</p>
+                  </Cell>
+                  <Cell>
+                    <Pill nada="primary">{modelLabel(m)}</Pill>
+                  </Cell>
+                  <Cell>{formatPersen(m?.mape)}</Cell>
+                  <Cell>
+                    {f.avg_daily_demand !== null ? `${formatDesimal(f.avg_daily_demand)} ${p?.unit ?? "pcs"}` : "—"}
+                  </Cell>
+                  <Cell>
+                    <Pill nada={badge.nada}>{badge.label}</Pill>
+                  </Cell>
+                  <Cell className="text-muted">{formatWaktu(f.generated_at)}</Cell>
+                </Row>
+              );
+            })}
           </DataTable>
         </Card>
-
       </div>
     </>
   );

@@ -21,9 +21,11 @@ export function Sidebar({ name }: { name: string }) {
   return (
     <aside className="fixed inset-y-0 left-0 flex w-[232px] flex-col border-r border-border bg-surface">
       <div className="flex items-center gap-3 px-5 pt-6">
-        <div className="flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-primary text-white">
-          <BarChart3 size={20} strokeWidth={1.7} />
-        </div>
+        <img
+          src="/logo.png"
+          alt="UMKM Sight"
+          className="h-[34px] w-[34px] rounded-[9px] object-contain"
+        />
         <div>
           <p className="text-[15px] font-bold text-text">UMKM Sight</p>
           <p className="text-[11px] font-medium text-muted">Admin Panel</p>

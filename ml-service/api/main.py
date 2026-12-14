@@ -612,9 +612,11 @@ def train(req: TrainRequest | None = None) -> TrainResponse:
     t0 = time.perf_counter()
     body = req or TrainRequest()
 
+    use_synthetic = body.data_path is None and not config.DEFAULT_SALES_CSV.exists()
     summary = run_pipeline(
         horizon=body.horizon_days,
         data_path=body.data_path,
+        regenerate=use_synthetic,
         skip_sarima=not body.use_sarima,
         limit=body.limit,
     )
