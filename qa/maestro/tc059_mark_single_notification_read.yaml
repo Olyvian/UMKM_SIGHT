@@ -1,0 +1,20 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- assertVisible:
+    text: "2"
+    above: "Catat Penjualan"
+- tapOn: "Notifikasi"
+- extendedWaitUntil:
+    visible: "Semua"
+    timeout: 10000
+- tapOn: "(?s).*QA Maestro Kopi.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- back
+- extendedWaitUntil:
+    visible: "Catat Penjualan"
+    timeout: 10000
+- assertVisible:
+    text: "1"
+    above: "Catat Penjualan"

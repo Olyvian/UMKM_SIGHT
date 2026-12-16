@@ -40,13 +40,20 @@ Future<void> bootstrap({bool resetSession = false}) async {
     publishableKey: SupabaseConfig.anonKey,
   );
 
-  // Inisialisasi Firebase & FCM (aman dilewati bila google-services.json belum dipasang).
-  try {
-    await Firebase.initializeApp();
-    await PushNotificationService.instance.init();
-  } catch (e) {
-    debugPrint('Firebase/FCM tidak aktif: $e');
-  }
+  // Inisialisasi Firebase & FCM secara non-blocking agar tidak menahan
+  // tampilan awal (mencegah layar blank putih saat startup).
+  unawaited(
+    Future<void>(() async {
+      try {
+        await Firebase.initializeApp().timeout(const Duration(seconds: 4));
+        await PushNotificationService.instance
+            .init()
+            .timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Firebase/FCM tidak aktif: $e');
+      }
+    }),
+  );
 
   final startAtPasswordReset = await _recoverPasswordResetLink();
 

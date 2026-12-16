@@ -1,0 +1,28 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Lewati|Masuk ke akun Anda|Catat Penjualan"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Lewati"
+    commands:
+      - tapOn: "Lewati"
+- runFlow:
+    when:
+      visible: "Masuk ke akun Anda"
+    commands:
+      - tapOn: "nama@tokoberkah.com"
+      - inputText: "${MAESTRO_EMAIL}"
+      - tapOn:
+          below: "Kata Sandi"
+          index: 0
+      - inputText: "${MAESTRO_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          text: "Masuk"
+          index: 1
+      - extendedWaitUntil:
+          visible: "Catat Penjualan"
+          timeout: 25000

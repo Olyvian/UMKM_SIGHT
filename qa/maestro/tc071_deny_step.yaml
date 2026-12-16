@@ -1,0 +1,10 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- assertVisible:
+    id: "com.android.permissioncontroller:id/permission_message"
+- tapOn:
+    id: "com.android.permissioncontroller:id/permission_deny_button"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Lewati|Masuk ke akun Anda|Catat Penjualan"
+    timeout: 15000

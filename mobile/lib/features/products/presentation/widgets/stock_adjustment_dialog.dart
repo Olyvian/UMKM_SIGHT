@@ -191,15 +191,19 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
                     suffixText: widget.product.unit,
                   ),
                   validator: (value) {
-                    if (int.tryParse(value?.trim() ?? '') == null) {
+                    final parsed = int.tryParse(value?.trim() ?? '');
+                    if (parsed == null) {
                       return 'Masukkan stok aktual yang valid.';
+                    }
+                    if (parsed == widget.product.currentStock) {
+                      return 'Stok baru tidak boleh sama dengan stok tercatat.';
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Alasan koreksi (opsional)',
+                  'Alasan koreksi *',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -207,7 +211,7 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                TextField(
+                TextFormField(
                   controller: _noteController,
                   maxLines: 2,
                   textCapitalization: TextCapitalization.sentences,
@@ -216,6 +220,12 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
                     context,
                     'Contoh: Hasil hitung ulang rak / barang rusak',
                   ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Alasan koreksi wajib diisi.';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 16),
                 Row(

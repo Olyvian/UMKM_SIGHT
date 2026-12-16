@@ -26,7 +26,7 @@ class _SplashPageState extends State<SplashPage> {
     _initVideo();
     // Pengaman agar aplikasi tidak pernah tersangkut di splash jika perangkat
     // gagal mendekode video.
-    _fallbackTimer = Timer(const Duration(seconds: 6), _finish);
+    _fallbackTimer = Timer(const Duration(milliseconds: 3500), _finish);
   }
 
   Future<void> _initVideo() async {
@@ -93,45 +93,41 @@ class _SplashPageState extends State<SplashPage> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: Center(
-        child: AnimatedOpacity(
-          opacity: hasVideo ? 1 : 0,
-          duration: const Duration(milliseconds: 160),
-          child: hasVideo
-              ? ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 230,
-                    maxHeight: 340,
-                  ),
-                  child: AspectRatio(
-                    aspectRatio: c.value.aspectRatio,
-                    // Ratakan latar off-white video menjadi putih murni (#FFFFFF)
-                    // + haluskan pinggirannya agar kotak background video hilang total.
-                    child: ShaderMask(
-                      shaderCallback: (rect) => const RadialGradient(
-                        center: Alignment.center,
-                        radius: 0.72,
-                        colors: [
-                          Colors.white,
-                          Colors.white,
-                          Colors.transparent,
-                        ],
-                        stops: [0.0, 0.82, 1.0],
-                      ).createShader(rect),
-                      blendMode: BlendMode.dstIn,
-                      child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(<double>[
-                          1.05, 0, 0, 0, 0,
-                          0, 1.05, 0, 0, 0,
-                          0, 0, 1.05, 0, 0,
-                          0, 0, 0, 1, 0,
-                        ]),
-                        child: VideoPlayer(c),
+        child: hasVideo
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 230,
+                  maxHeight: 340,
+                ),
+                child: AspectRatio(
+                  aspectRatio: c.value.aspectRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      VideoPlayer(c),
+                      // Haluskan tepi video ke latar putih tanpa membungkus
+                      // Texture VideoPlayer dengan ShaderMask (mencegah blank di release).
+                      const IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: Alignment.center,
+                              radius: 0.72,
+                              colors: [
+                                Color(0x00FFFFFF),
+                                Color(0x00FFFFFF),
+                                Colors.white,
+                              ],
+                              stops: [0.0, 0.80, 1.0],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                )
-              : const SizedBox.shrink(),
-        ),
+                ),
+              )
+            : const SizedBox.shrink(),
       ),
     );
   }

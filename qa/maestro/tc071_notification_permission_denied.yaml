@@ -1,0 +1,90 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- extendedWaitUntil:
+    visible:
+      id: "com.android.permissioncontroller:id/permission_deny_button"
+    timeout: 10000
+- tapOn:
+    id: "com.android.permissioncontroller:id/permission_deny_button"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Lewati|Masuk ke akun Anda|Catat Penjualan"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Lewati"
+    commands:
+      - tapOn:
+          text: "Lewati"
+          waitToSettleTimeoutMs: 500
+- runFlow:
+    when:
+      visible: "Masuk ke akun Anda"
+    commands:
+      - tapOn:
+          text: "nama@tokoberkah.com"
+          waitToSettleTimeoutMs: 500
+      - inputText: "${MAESTRO_EMAIL}"
+      - tapOn:
+          below: "Kata Sandi"
+          index: 0
+          waitToSettleTimeoutMs: 500
+      - inputText: "${MAESTRO_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          text: "Masuk"
+          index: 1
+          waitToSettleTimeoutMs: 500
+      - extendedWaitUntil:
+          visible: "Catat Penjualan"
+          timeout: 25000
+- tapOn:
+    text: "Catat Penjualan"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 10000
+- tapOn:
+    below: "Produk"
+    index: 0
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Cari nama produk..."
+    timeout: 5000
+- tapOn:
+    text: "Cari nama produk..."
+    waitToSettleTimeoutMs: 500
+- inputText: "QA Maestro Kopi"
+- tapOn:
+    text: "(?s).*QA Maestro Kopi\\n.*Stok tersedia:.*"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Simpan & Catat Penjualan"
+    timeout: 5000
+- tapOn:
+    text: "Tambah jumlah"
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Simpan & Catat Penjualan"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Lihat notifikasi|Notifikasi"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Lihat notifikasi"
+    commands:
+      - tapOn:
+          text: "Lihat notifikasi"
+          waitToSettleTimeoutMs: 500
+- runFlow:
+    when:
+      notVisible: "Semua"
+    commands:
+      - tapOn:
+          text: "Notifikasi"
+          waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Semua"
+    timeout: 10000
+- assertVisible: "(?s).*QA Maestro Kopi.*Sisa 4 pcs dari batas minimum 5 pcs.*"

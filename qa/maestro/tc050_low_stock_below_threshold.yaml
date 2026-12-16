@@ -1,0 +1,10 @@
+appId: id.ac.polinema.umkm_sight_mobile
+---
+- runFlow: subflows/ensure_home.yaml
+- runFlow:
+    file: subflows/sell_product.yaml
+    env:
+      PRODUCT_NAME: "QA Maestro Kopi"
+      QTY: "2"
+- runFlow: subflows/open_notifications.yaml
+- assertVisible: "(?s).*QA Maestro Kopi.*Sisa 4 pcs dari batas minimum 5 pcs.*"
